@@ -4,112 +4,124 @@ import {
   Text,
   TextInput,
   Pressable,
-  StyleSheet,
-  Image,
   ImageBackground,
+  StyleSheet,
+  Alert,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
-import { useNavigation } from "@react-navigation/native";
 import { MaterialIcons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import { LinearGradient } from "expo-linear-gradient";
 import {
   useFonts,
   Montserrat_400Regular,
   Montserrat_600SemiBold,
 } from "@expo-google-fonts/montserrat";
 
+import { createUserWithEmailAndPassword } from "firebase/auth";
+import { auth } from "../utils/firebaseConfig";
+import { signUpWithEmail } from "../utils/auth";
+
+import LoadingScreen from "./LoadingScreen";
+
 export default function SignupScreen() {
   const navigation = useNavigation();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [isPressed, setIsPressed] = useState(false);
+
   const [fontsLoaded] = useFonts({
     Montserrat_400Regular,
     Montserrat_600SemiBold,
   });
 
-  if (!fontsLoaded) return null;
+  if (!fontsLoaded) return <LoadingScreen />;
 
-  const handleSignup = () => {
-    console.log("Signing up with:", name, email, password);
+  const handleSignup = async () => {
+    if (!name || !email || !password) {
+      Alert.alert("Missing Info", "Please fill out all fields.");
+      return;
+    }
+
+    const result = await signUpWithEmail(name, email, password);
+
+    if (result.success) {
+      navigation.replace("HomeScreen");
+    } else {
+      Alert.alert("Signup Failed", result.error || "Something went wrong. Please try again.");
+    }
   };
 
   return (
     <ImageBackground
-      source={require("../assets/images/login-bg.png")}
+      source={require("../assets/login-bg.png")}
       style={styles.background}
-      blurRadius={20}
+      blurRadius={25}
+      resizeMode="cover"
     >
       <View style={styles.card}>
-        <Image
-          source={require("../assets/images/logo.png")}
-          style={styles.logoImage}
-        />
         <Text style={styles.title}>Create Account</Text>
-        <Text style={styles.subtitle}>Join SwiftAid for emergency access</Text>
 
-        <View style={styles.inputGroup}>
-          <MaterialIcons
-            name="person"
-            size={20}
-            color="#ccc"
-            style={styles.icon}
-          />
+        <View style={styles.inputBlock}>
+          <MaterialIcons name="person" size={20} color="#4B0082" />
           <TextInput
-            style={styles.input}
             placeholder="Full Name"
-            placeholderTextColor="#bbb"
+            placeholderTextColor="#ccc"
+            style={styles.input}
             value={name}
             onChangeText={setName}
           />
         </View>
 
-        <View style={styles.inputGroup}>
-          <MaterialIcons
-            name="email"
-            size={20}
-            color="#ccc"
-            style={styles.icon}
-          />
+        <View style={styles.inputBlock}>
+          <MaterialIcons name="email" size={20} color="#4B0082" />
           <TextInput
-            style={styles.input}
             placeholder="Email"
-            placeholderTextColor="#bbb"
+            placeholderTextColor="#ccc"
+            style={styles.input}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
           />
         </View>
 
-        <View style={styles.inputGroup}>
-          <MaterialIcons
-            name="lock"
-            size={20}
-            color="#ccc"
-            style={styles.icon}
-          />
+        <View style={styles.inputBlock}>
+          <MaterialIcons name="lock" size={20} color="#4B0082" />
           <TextInput
-            style={styles.input}
             placeholder="Password"
-            placeholderTextColor="#bbb"
-            secureTextEntry
+            placeholderTextColor="#ccc"
+            style={styles.input}
             value={password}
             onChangeText={setPassword}
+            secureTextEntry
           />
         </View>
 
-        <Pressable onPress={handleSignup} style={styles.gradientWrapper}>
+        <Pressable
+          onPress={handleSignup}
+          onPressIn={() => setIsPressed(true)}
+          onPressOut={() => setIsPressed(false)}
+          style={styles.gradientWrapper}
+        >
           <LinearGradient
-            colors={["#d29aea", "#e039bc"]}
+            colors={
+              isPressed
+                ? ["#b291ffff", "#742aebff"]
+                : ["#b89ef5ff", "#6724d3ff"]
+            }
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
-            style={styles.gradientButton}
+            style={[
+              styles.gradientButton,
+              isPressed && { transform: [{ scale: 0.98 }] },
+            ]}
           >
             <Text style={styles.buttonText}>Sign Up</Text>
           </LinearGradient>
         </Pressable>
 
         <Pressable onPress={() => navigation.navigate("Login")}>
-          <Text style={styles.link}>Already have an account? Log in</Text>
+          <Text style={styles.loginText}>Already have an account? Log in</Text>
         </Pressable>
       </View>
     </ImageBackground>
@@ -120,45 +132,34 @@ const styles = StyleSheet.create({
   background: {
     flex: 1,
     justifyContent: "center",
+    alignItems: "center",
   },
   card: {
-    marginHorizontal: 30,
+    width: "85%",
     padding: 25,
     backgroundColor: "rgba(0, 0, 0, 0.4)",
     borderRadius: 20,
-    borderColor: "rgba(255, 255, 255, 0.2)",
+    borderColor: "rgba(255, 255, 255, 0.3)",
     borderWidth: 1,
-  },
-  logoImage: {
-    width: 200,
-    height: 100,
-    borderRadius: 45,
-    alignSelf: "center",
-    marginBottom: 8,
-    resizeMode: "cover",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
   },
   title: {
     fontSize: 28,
     fontFamily: "Montserrat_600SemiBold",
     textAlign: "center",
     color: "#fff",
+    marginBottom: 20,
   },
-  subtitle: {
-    fontSize: 14,
-    fontFamily: "Montserrat_400Regular",
-    textAlign: "center",
-    color: "#eee",
-    marginBottom: 30,
-  },
-  inputGroup: {
+  inputBlock: {
     flexDirection: "row",
     alignItems: "center",
     borderBottomWidth: 1,
     borderColor: "#ccc",
     marginBottom: 20,
-  },
-  icon: {
-    marginRight: 10,
   },
   input: {
     flex: 1,
@@ -166,6 +167,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#fff",
     paddingVertical: 8,
+    marginLeft: 10,
   },
   gradientWrapper: {
     borderRadius: 8,
@@ -181,7 +183,7 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 16,
   },
-  link: {
+  loginText: {
     marginTop: 20,
     textAlign: "center",
     fontFamily: "Montserrat_400Regular",
