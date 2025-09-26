@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+firebase-admin
+twilio
+pydantic
+requests
+joblib
+python-dotenv
