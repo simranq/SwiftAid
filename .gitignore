@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg-info/
+*.log
+
+# Virtual environments
+.env
+venv/
+env/
+ENV/
+.venv/
+
+# IDEs and editors
+.vscode/
+.idea/
+*.swp
+*.sublime-project
+*.sublime-workspace
+
+# OS-specific
+.DS_Store
+Thumbs.db
+
+# Firebase
+serviceAccountKey.json
+
+# Twilio
+twilio_config.json
+
+# FastAPI auto-generated files
+*.db
+*.sqlite3
+
+# Node (if frontend or shared assets exist)
+node_modules/
+package-lock.json
+
+# Build artifacts
+dist/
+build/
+*.egg
+*.whl
+
+# Misc
+*.bak
+*.tmp
+*.old
