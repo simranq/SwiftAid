@@ -298,16 +298,16 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
         
         level = min(symptom_count, len(severity_levels) - 1) 
         severity_result = severity_levels[level]
-
+        
         # Create emergency message with hospital info
         maps_link = f"https://maps.google.com/?q={request.location.lat},{request.location.lng}"
         symptoms_map = ["Fever", "Cough", "Headache", "Chest Pain", "Breathing Difficulty"]
         present_symptoms = [symptoms_map[i] for i, present in enumerate(request.symptoms) if i < len(symptoms_map) and present]
-        
+
         # Build hospital information string
         hospital_info = "\n🏥 Nearby Hospitals:\n"
         for i, hospital in enumerate(hospitals[:3], 1):
-            hospital_info += f"{i}. {hospital['name']} - {hospital['phone']}\n   {hospital['maps_link']}\n"
+            hospital_info += f"{i}. {hospital['name']} - {hospital.get('phone', 'N/A')}\n"
 
         message = (
             f"🚨 EMERGENCY ALERT - SwiftAid 🚨\n\n"
@@ -316,29 +316,88 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
             f"Symptoms: {', '.join(present_symptoms) if present_symptoms else 'None'}\n"
             f"Severity: {severity_result['severity']}\n"
             f"Action: {severity_result['actions']}\n"
-            f"{hospital_info}\n"
-            f"Medical History: {user_profile.get('medical_history', 'Not provided')}"
+            f"{hospital_info}"
         )
+
+        # Truncate message if too long (SMS limit)
+        if len(message) > 1600:
+            message = message[:1597] + "..."
 
         # Send SMS to contacts and ambulance services
         sms_sent = 0
         all_recipients = emergency_contacts + ambulance_services
-        
+
         if twilio_client:
             for recipient in all_recipients:
                 try:
-                    phone = recipient.get('phone', '').strip()
-                    if phone and phone != 'Not available':
-                        twilio_client.messages.create(
-                            body=message,
-                            from_=twilio_phone_number,
-                            to=phone
-                        )
-                        sms_sent += 1
-                        logger.info(f"SMS sent to {recipient.get('name', 'Unknown')}")
+                    phone = recipient.get('phone', recipient.get('number', '')).strip()
+                    name = recipient.get('name', 'Unknown')
+                    
+                    # Skip if phone is empty or invalid
+                    if not phone or phone in ['Not available', 'N/A', 'null', 'undefined']:
+                        logger.warning(f"Skipping {name} - invalid phone: {phone}")
+                        continue
+                        
+                    # Clean and format phone number for Twilio
+                    # Remove all non-digit characters first
+                    phone = ''.join(filter(str.isdigit, phone))
+                    
+                    # Format for Indian numbers
+                    if len(phone) == 10:
+                        phone = '+91' + phone
+                    elif len(phone) == 12 and phone.startswith('91'):
+                        phone = '+' + phone
+                    elif len(phone) == 13 and phone.startswith('+91'):
+                        # Already correct format
+                        pass
+                    else:
+                        logger.warning(f"Invalid phone format for {name}: {phone}")
+                        continue
+                    
+                    # Double-check it starts with +
+                    if not phone.startswith('+'):
+                        logger.warning(f"Phone doesn't start with + for {name}: {phone}")
+                        continue
+                    
+                    logger.info(f"Attempting to send SMS to {name} at {phone}")
+                    
+                    # Send SMS with detailed error handling
+                    message_obj = twilio_client.messages.create(
+                        body=message,
+                        from_=twilio_phone_number,
+                        to=phone
+                    )
+                    
+                    sms_sent += 1
+                    logger.info(f"✅ SMS sent to {name} at {phone}, SID: {message_obj.sid}")
+                    
                 except Exception as e:
-                    logger.error(f"Failed to send SMS: {e}")
+                    logger.error(f"❌ Failed to send SMS to {recipient.get('name', 'Unknown')} at {phone}: {str(e)}")
+                    # Log specific Twilio error details
+                    if hasattr(e, 'code'):
+                        logger.error(f"Twilio error code: {e.code}")
+                    if hasattr(e, 'more_info'):
+                        logger.error(f"Twilio more info: {e.more_info}")
 
+            logger.info(f"📊 Total SMS sent successfully: {sms_sent}")
+        else:
+            logger.error("❌ Twilio client not configured properly")
+
+        # Add a test SMS to your own number for debugging
+        try:
+            # Always send a test SMS to your verified number
+            test_phone = "+917021753382"  # Your verified number
+            test_message = "🚨 TEST: SwiftAid emergency alert system is working!"
+            
+            test_message_obj = twilio_client.messages.create(
+                body=test_message,
+                from_=twilio_phone_number,
+                to=test_phone
+            )
+            logger.info(f"✅ Test SMS sent to {test_phone}, SID: {test_message_obj.sid}")
+            
+        except Exception as e:
+            logger.error(f"❌ Test SMS failed: {str(e)}")
         # Log emergency to Firebase if available
         if db:
             try:
@@ -457,6 +516,7 @@ async def get_nearby_hospitals_endpoint(lat: float, lng: float):
     except Exception as e:
         logger.error(f"Get nearby hospitals failed: {e}")
         return {"hospitals": [], "count": 0, "error": str(e)}
+
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
