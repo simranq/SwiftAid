@@ -7,6 +7,7 @@ import { NavigationContainer } from "@react-navigation/native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { MaterialIcons } from "@expo/vector-icons";
 
+import SplashScreen from "./screens/SplashScreen";
 import LoadingScreen from "./screens/LoadingScreen";
 import SignupScreen from "./screens/SignupScreen";
 import LoginScreen from "./screens/LoginScreen";
@@ -31,7 +32,7 @@ export default function App() {
   return (
     <NavigationContainer>
       <Tab.Navigator
-        initialRouteName="Signup"
+        initialRouteName="Splash"
         screenOptions={({ route }) => ({
           headerShown: false,
           tabBarIcon: ({ color, size }) => {
@@ -44,8 +45,9 @@ export default function App() {
           },
         })}
       >
-        <Tab.Screen name="home" component={HomeScreen} />
+        <Tab.Screen name="Home" component={HomeScreen} />
         <Tab.Screen name="PatientData" component={PatientData} />
+        <Tab.Screen name="Splash" component={SplashScreen} />
         <Tab.Screen name="Signup" component={SignupScreen} /> 
         <Tab.Screen name="Login" component={LoginScreen} />
         <Tab.Screen name="Emergency" component={EmergencyScreen} />

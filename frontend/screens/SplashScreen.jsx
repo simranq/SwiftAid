@@ -14,7 +14,7 @@ export default function SplashScreen({ navigation }) {
 
     // After the animation, navigate to the Login screen after a delay.
     const timer = setTimeout(() => {
-      navigation.replace("Signup");
+      navigation.navigate("Signup");
     }, 3000);
 
     return () => clearTimeout(timer);

@@ -1,65 +1,72 @@
-import { createContext, useState, useContext, useEffect } from 'react';
-import { getAuth, onAuthStateChanged, signOut } from 'firebase/auth';
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { 
+  onAuthStateChanged,
+  signOut,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signInAnonymously
+} from 'firebase/auth';
+import { auth } from './firebaseConfig';
 
 const AuthContext = createContext();
 
-export const AuthProvider = ({ children }) => {
-    const [authToken, setAuthToken] = useState(null);
-    const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        const auth = getAuth();
-        const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-            if (firebaseUser) {
-                setUser(firebaseUser);
-                try {
-                    const token = await firebaseUser.getIdToken();
-                    setAuthToken(token);
-                } catch (error) {
-                    console.error('Error getting token:', error);
-                    setAuthToken(null);
-                }
-            } else {
-                setUser(null);
-                setAuthToken(null);
-            }
-            setLoading(false);
-        });
-
-        return () => unsubscribe();
-    }, []);
-
-    const logout = async () => {
-        const auth = getAuth();
-        try {
-            await signOut(auth);
-            // The onAuthStateChanged listener will update the state automatically
-        } catch (error) {
-            console.error('Error signing out:', error);
-        }
-    };
-
-    const value = {
-        authToken,
-        setAuthToken,
-        user,
-        setUser,
-        loading,
-        logout
-    };
-
-    return (
-        <AuthContext.Provider value={value}>
-            {children}
-        </AuthContext.Provider>
-    );
+export const useAuth = () => {
+  return useContext(AuthContext);
 };
 
-export const useAuth = () => {
-    const context = useContext(AuthContext);
-    if (!context) {
-        throw new Error('useAuth must be used within an AuthProvider');
-    }
-    return context;
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    console.log('AuthProvider: Setting up auth state listener');
+    
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      console.log('Auth state changed:', user ? user.uid : 'No user');
+      
+      if (user) {
+        setUser(user);
+        setLoading(false);
+      } else {
+        // If no user, sign in anonymously
+        try {
+          console.log('No user found, signing in anonymously...');
+          await signInAnonymously(auth);
+          // Note: This will trigger onAuthStateChanged again
+        } catch (error) {
+          console.error('Anonymous sign-in failed:', error);
+          setUser(null);
+          setLoading(false);
+        }
+      }
+    });
+
+    return unsubscribe;
+  }, []);
+
+  const signup = (email, password) => {
+    return createUserWithEmailAndPassword(auth, email, password);
+  };
+
+  const login = (email, password) => {
+    return signInWithEmailAndPassword(auth, email, password);
+  };
+
+  const logout = () => {
+    return signOut(auth);
+  };
+
+  const value = {
+    user,
+    signup,
+    login,
+    logout,
+    loading
+  };
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
 };
