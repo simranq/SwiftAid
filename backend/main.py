@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.openapi.utils import get_openapi
 from pydantic import BaseModel
-from typing import List
+from typing import List, Optional
 import uvicorn
 from datetime import datetime
 from dotenv import load_dotenv
@@ -15,35 +15,51 @@ import json
 import logging
 import requests
 import math
+import time
 
 # ---------------- Logging ---------------- #
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(),
+    ]
+)
 logger = logging.getLogger(__name__)
 
 load_dotenv()
 
+# ---------------- Configuration ---------------- #
+DEMO_MODE = os.getenv("DEMO_MODE", "false").lower() == "true"
+
 # ---------------- Firebase Setup ---------------- #
-try:
-    if os.path.exists("serviceAccountKey.json"):
-        cred = credentials.Certificate("serviceAccountKey.json")
-        firebase_admin.initialize_app(cred)
-        logger.info("Firebase initialized from local file.")
-    elif os.getenv("FIREBASE_SERVICE_ACCOUNT"):
-        firebase_config = os.getenv("FIREBASE_SERVICE_ACCOUNT")
-        cred_dict = json.loads(firebase_config)
-        cred = credentials.Certificate(cred_dict)
-        firebase_admin.initialize_app(cred)
-        logger.info("Firebase initialized from environment variable.")
-    else:
-        logger.warning("Firebase not configured - running without DB persistence.")
-        firebase_admin = None
+def initialize_firebase():
+    """Robust Firebase initialization with error handling"""
+    try:
+        if os.path.exists("serviceAccountKey.json"):
+            cred = credentials.Certificate("serviceAccountKey.json")
+            firebase_admin.initialize_app(cred)
+            logger.info("✅ Firebase initialized from local file.")
+            return firestore.client()
+        elif os.getenv("FIREBASE_SERVICE_ACCOUNT"):
+            firebase_config = os.getenv("FIREBASE_SERVICE_ACCOUNT")
+            try:
+                cred_dict = json.loads(firebase_config)
+                cred = credentials.Certificate(cred_dict)
+                firebase_admin.initialize_app(cred)
+                logger.info("✅ Firebase initialized from environment variable.")
+                return firestore.client()
+            except json.JSONDecodeError as e:
+                logger.error(f"❌ Invalid FIREBASE_SERVICE_ACCOUNT JSON: {e}")
+                return None
+        else:
+            logger.warning("⚠️ Firebase not configured - running without DB persistence.")
+            return None
+    except Exception as e:
+        logger.error(f"❌ Firebase setup failed: {e}")
+        return None
 
-    db = firestore.client() if firebase_admin else None
-
-except Exception as e:
-    logger.error(f"Firebase setup failed: {e}")
-    db = None
-    firebase_admin = None
+db = initialize_firebase()
 
 # ---------------- Twilio Setup ---------------- #
 try:
@@ -53,38 +69,24 @@ try:
 
     if twilio_account_sid and twilio_auth_token and twilio_phone_number:
         twilio_client = Client(twilio_account_sid, twilio_auth_token)
-        logger.info("Twilio SMS enabled.")
+        logger.info("✅ Twilio SMS enabled.")
     else:
         twilio_client = None
-        logger.warning("Twilio not configured - SMS disabled.")
+        logger.warning("⚠️ Twilio not configured - SMS disabled.")
 except Exception as e:
-    logger.error(f"Twilio setup failed: {e}")
+    logger.error(f"❌ Twilio setup failed: {e}")
     twilio_client = None
 
 # ---------------- FastAPI App ---------------- #
-app = FastAPI(title="SwiftAid API")
+app = FastAPI(
+    title="SwiftAid API",
+    description="Emergency Response Backend API",
+    version="2.0.0",
+    docs_url="/docs",
+    redoc_url="/redoc"
+)
+
 security = HTTPBearer()
-
-
-# ---------------- Swagger Auth ---------------- #
-def custom_openapi():
-    if app.openapi_schema:
-        return app.openapi_schema
-    openapi_schema = get_openapi(
-        title="SwiftAid API",
-        version="0.2.0",
-        description="Emergency routing, SOS, and notification API",
-        routes=app.routes,
-    )
-    openapi_schema["components"]["securitySchemes"] = {
-        "BearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
-    }
-    openapi_schema["security"] = [{"BearerAuth": []}]
-    app.openapi_schema = openapi_schema
-    return app.openapi_schema
-
-
-app.openapi = custom_openapi
 
 # Enable CORS
 app.add_middleware(
@@ -94,55 +96,71 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 # ---------------- Security ---------------- #
 async def verify_token(request: Request):
     """Verifies the Firebase Auth token from request header."""
-    if not firebase_admin:
+    if not firebase_admin or DEMO_MODE:
+        logger.info("🔧 Running in demo mode - bypassing authentication")
         return "demo-user-id"
 
     auth_header = request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Bearer "):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing token")
+    if not auth_header:
+        logger.error("❌ No Authorization header provided")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, 
+            detail="Missing Authorization header"
+        )
+    
+    if not auth_header.startswith("Bearer "):
+        logger.error(f"❌ Invalid Authorization header format: {auth_header}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, 
+            detail="Invalid token format. Use 'Bearer <token>'"
+        )
 
     id_token = auth_header.split(" ")[1]
+    if not id_token:
+        logger.error("❌ Empty token after 'Bearer'")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, 
+            detail="Empty token"
+        )
+
     try:
         decoded = auth.verify_id_token(id_token)
+        logger.info(f"✅ Token verified for user: {decoded['uid']}")
         return decoded["uid"]
     except Exception as e:
-        logger.error(f"Token verification failed: {e}")
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
-
+        logger.error(f"❌ Token verification failed: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, 
+            detail=f"Invalid token: {str(e)}"
+        )
 
 # ---------------- Models ---------------- #
 class Location(BaseModel):
     lat: float
     lng: float
 
-
 class SOSRequest(BaseModel):
     location: Location
     symptoms: List[int]
-
 
 class ProfileUpdate(BaseModel):
     name: str = ""
     phone: str = ""
     medical_history: str = ""
-    fcm_token: str = ""  # store device token for push notifications
-
+    fcm_token: str = ""
 
 class Contact(BaseModel):
     name: str
     phone: str
-
 
 class Notification(BaseModel):
     title: str
     message: str
     location: Location
     timestamp: datetime = datetime.utcnow()
-
 
 # ---------------- Utility Functions ---------------- #
 def haversine(lat1, lon1, lat2, lon2):
@@ -155,7 +173,6 @@ def haversine(lat1, lon1, lat2, lon2):
         + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2) ** 2
     )
     return R * 2 * math.asin(math.sqrt(a))
-
 
 def send_fcm_notification(token: str, title: str, body: str, data: dict = None):
     """Send push notification via Firebase Cloud Messaging."""
@@ -172,9 +189,9 @@ def send_fcm_notification(token: str, title: str, body: str, data: dict = None):
         logger.error(f"❌ FCM notification failed: {e}")
         return False
 
-
 # ---------------- OSM Services ---------------- #
 def get_nearby_hospitals(lat: float, lng: float, radius: int = 5000):
+    """Get nearby hospitals with graceful degradation"""
     try:
         url = "https://overpass-api.de/api/interpreter"
         query = f"""
@@ -198,22 +215,21 @@ def get_nearby_hospitals(lat: float, lng: float, radius: int = 5000):
                 hlat, hlng = element["center"]["lat"], element["center"]["lon"]
             else:
                 continue
-            hospitals.append(
-                {
-                    "name": name,
-                    "phone": phone,
-                    "latitude": hlat,
-                    "longitude": hlng,
-                    "maps_link": f"https://maps.google.com/?q={hlat},{hlng}",
-                }
-            )
+            hospitals.append({
+                "name": name,
+                "phone": phone,
+                "latitude": hlat,
+                "longitude": hlng,
+                "maps_link": f"https://maps.google.com/?q={hlat},{hlng}",
+            })
+        logger.info(f"✅ Found {len(hospitals)} hospitals nearby")
         return hospitals
     except Exception as e:
-        logger.error(f"Hospital fetch error: {e}")
+        logger.error(f"❌ Hospital fetch error: {e}")
         return []
 
-
 def get_nearby_ambulance_services(lat: float, lng: float, radius: int = 5000):
+    """Get nearby ambulance services with graceful degradation"""
     try:
         url = "https://overpass-api.de/api/interpreter"
         query = f"""
@@ -238,37 +254,155 @@ def get_nearby_ambulance_services(lat: float, lng: float, radius: int = 5000):
             else:
                 continue
             services.append({"name": name, "phone": phone, "latitude": slat, "longitude": slng})
+        logger.info(f"✅ Found {len(services)} ambulance services nearby")
         return services
     except Exception as e:
-        logger.error(f"Ambulance fetch error: {e}")
+        logger.error(f"❌ Ambulance fetch error: {e}")
         return []
-
 
 # ---------------- API Endpoints ---------------- #
 @app.get("/")
 async def root():
-    return {"message": "SwiftAid Backend Running", "status": "active"}
+    return {
+        "message": "SwiftAid Backend Running", 
+        "status": "active",
+        "version": "2.0.0",
+        "timestamp": datetime.utcnow().isoformat()
+    }
 
+@app.get("/health")
+async def health_check():
+    """Basic health check for monitoring"""
+    return {
+        "status": "healthy",
+        "service": "SwiftAid Backend",
+        "timestamp": datetime.utcnow().isoformat(),
+        "firebase_configured": firebase_admin is not None,
+        "twilio_configured": twilio_client is not None,
+        "demo_mode": DEMO_MODE
+    }
+
+@app.get("/health/deep")
+async def deep_health_check():
+    """Comprehensive health check with service testing"""
+    health_status = {
+        "status": "healthy",
+        "timestamp": datetime.utcnow().isoformat(),
+        "services": {}
+    }
+    
+    # Check Firebase
+    try:
+        if db:
+            test_ref = db.collection('health_checks').document('test')
+            test_ref.set({'timestamp': datetime.utcnow()})
+            test_ref.delete()
+            health_status["services"]["firestore"] = "connected"
+        else:
+            health_status["services"]["firestore"] = "demo_mode"
+    except Exception as e:
+        health_status["services"]["firestore"] = f"error: {str(e)}"
+        health_status["status"] = "degraded"
+    
+    # Check Twilio
+    try:
+        if twilio_client:
+            twilio_client.api.accounts(twilio_account_sid).fetch()
+            health_status["services"]["twilio"] = "connected"
+        else:
+            health_status["services"]["twilio"] = "disabled"
+    except Exception as e:
+        health_status["services"]["twilio"] = f"error: {str(e)}"
+        health_status["status"] = "degraded"
+    
+    # Check External APIs
+    try:
+        hospitals = get_nearby_hospitals(0, 0)
+        health_status["services"]["overpass_api"] = "connected"
+    except Exception as e:
+        health_status["services"]["overpass_api"] = f"error: {str(e)}"
+        health_status["status"] = "degraded"
+    
+    return health_status
+
+@app.get("/public-test")
+async def public_test_endpoint():
+    """Public endpoint for testing without authentication"""
+    return {
+        "message": "Backend is working!",
+        "status": "active",
+        "timestamp": datetime.utcnow().isoformat(),
+        "demo_mode": DEMO_MODE,
+        "endpoints": {
+            "docs": "/docs",
+            "health": "/health",
+            "deep_health": "/health/deep"
+        }
+    }
+
+@app.post("/demo-token")
+async def create_demo_token():
+    """
+    Create a demo Firebase token for testing
+    WARNING: Disable in production by setting DEMO_MODE=false
+    """
+    if not DEMO_MODE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Demo mode disabled in production"
+        )
+    
+    try:
+        # Create a demo user
+        demo_user = auth.create_user(
+            email=f"demo_{int(time.time())}@swiftaid.com",
+            password="demo123"
+        )
+        
+        custom_token = auth.create_custom_token(demo_user.uid)
+        
+        return {
+            "message": "Demo token created - FOR TESTING ONLY",
+            "user_id": demo_user.uid,
+            "custom_token": custom_token.decode('utf-8') if isinstance(custom_token, bytes) else custom_token,
+            "warning": "This endpoint should be disabled in production"
+        }
+    except Exception as e:
+        logger.error(f"Demo token creation failed: {e}")
+        raise HTTPException(status_code=500, detail="Failed to create demo token")
 
 @app.post("/sos")
 async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
-    """Trigger emergency alert: sends SMS + creates FCM notifications."""
+    """Trigger emergency alert with graceful degradation"""
     try:
-        hospitals = get_nearby_hospitals(request.location.lat, request.location.lng)
-        ambulance_services = get_nearby_ambulance_services(request.location.lat, request.location.lng)
+        # Get nearby services with error handling
+        try:
+            hospitals = get_nearby_hospitals(request.location.lat, request.location.lng)
+        except Exception as e:
+            logger.error(f"Hospital fetch failed: {e}")
+            hospitals = []
+        
+        try:
+            ambulance_services = get_nearby_ambulance_services(request.location.lat, request.location.lng)
+        except Exception as e:
+            logger.error(f"Ambulance fetch failed: {e}")
+            ambulance_services = []
 
         # User profile + contacts
         user_profile, emergency_contacts, fcm_token = {}, [], None
         if db:
-            profile_doc = db.collection("users").document(uid).get()
-            if profile_doc.exists:
-                user_profile = profile_doc.to_dict()
-                fcm_token = user_profile.get("fcm_token")
+            try:
+                profile_doc = db.collection("users").document(uid).get()
+                if profile_doc.exists:
+                    user_profile = profile_doc.to_dict()
+                    fcm_token = user_profile.get("fcm_token")
 
-            contacts_ref = db.collection("users").document(uid).collection("contacts")
-            emergency_contacts = [doc.to_dict() for doc in contacts_ref.stream()]
+                contacts_ref = db.collection("users").document(uid).collection("contacts")
+                emergency_contacts = [doc.to_dict() for doc in contacts_ref.stream()]
+            except Exception as e:
+                logger.error(f"User data fetch failed: {e}")
 
-        # Severity
+        # Calculate severity
         symptom_count = sum(request.symptoms)
         levels = [
             {"severity": "Low", "actions": "Monitor your condition."},
@@ -279,7 +413,7 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
         level = min(symptom_count, len(levels) - 1)
         severity = levels[level]
 
-        # Build message
+        # Build emergency message
         maps_link = f"https://maps.google.com/?q={request.location.lat},{request.location.lng}"
         message = (
             f"🚨 EMERGENCY ALERT - SwiftAid 🚨\n"
@@ -289,7 +423,7 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
             f"Action: {severity['actions']}\n"
         )
 
-        # Send SMS
+        # Send SMS with error handling
         sms_sent = 0
         if twilio_client:
             for recipient in emergency_contacts + ambulance_services:
@@ -297,39 +431,90 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
                 if not phone:
                     continue
                 try:
-                    twilio_client.messages.create(body=message, from_=twilio_phone_number, to=phone)
+                    twilio_client.messages.create(
+                        body=message, 
+                        from_=twilio_phone_number, 
+                        to=phone
+                    )
                     sms_sent += 1
+                    logger.info(f"✅ SMS sent to {phone}")
                 except Exception as e:
-                    logger.error(f"SMS failed: {e}")
+                    logger.error(f"❌ SMS failed for {phone}: {e}")
 
-        # Store + send notification
-        notification_data = {
-            "title": "🚨 Emergency Nearby!",
-            "message": message,
-            "location": request.location.dict(),
-            "timestamp": datetime.utcnow(),
-        }
+        # Store emergency data
         if db:
-            db.collection("notifications").add(notification_data)
+            try:
+                emergency_data = {
+                    "uid": uid,
+                    "location": request.location.dict(),
+                    "predicted_severity": severity['severity'],
+                    "sms_sent_count": sms_sent,
+                    "hospitals_notified": [h["name"] for h in hospitals],
+                    "symptoms": request.symptoms,
+                    "created_at": datetime.utcnow()
+                }
+                db.collection("emergencies").add(emergency_data)
+                logger.info("✅ Emergency data stored in Firestore")
+            except Exception as e:
+                logger.error(f"❌ Failed to store emergency data: {e}")
 
+        # Send FCM notification
         if fcm_token:
-            send_fcm_notification(fcm_token, "🚨 Emergency Alert", message, {"lat": str(request.location.lat), "lng": str(request.location.lng)})
+            try:
+                send_fcm_notification(
+                    fcm_token, 
+                    "🚨 Emergency Alert", 
+                    message, 
+                    {"lat": str(request.location.lat), "lng": str(request.location.lng)}
+                )
+            except Exception as e:
+                logger.error(f"❌ FCM notification failed: {e}")
 
-        return {"success": True, "message": "Emergency alert processed!", "sms_sent": sms_sent}
+        return {
+            "success": True, 
+            "message": "Emergency alert processed!", 
+            "sms_sent": sms_sent,
+            "predicted_severity": severity['severity'],
+            "recommended_actions": severity['actions'],
+            "nearby_hospitals": hospitals,
+            "nearby_ambulances": ambulance_services,
+            "location_link": maps_link
+        }
 
     except Exception as e:
-        logger.error(f"SOS trigger failed: {e}")
-        raise HTTPException(status_code=500, detail="Emergency alert failed")
+        logger.error(f"❌ SOS trigger failed: {e}")
+        # Graceful degradation - return basic response even on failure
+        return {
+            "success": False,
+            "message": "Emergency system temporarily unavailable",
+            "fallback_advice": "Please call emergency services directly: 911",
+            "error": str(e)
+        }
 
+@app.get("/nearby-help")
+async def get_nearby_help(lat: float, lng: float, uid: str = Depends(verify_token)):
+    """Get nearby hospitals and ambulance services"""
+    try:
+        hospitals = get_nearby_hospitals(lat, lng)
+        ambulance_services = get_nearby_ambulance_services(lat, lng)
+        
+        return {
+            "success": True,
+            "nearby_hospitals": hospitals,
+            "nearby_ambulances": ambulance_services,
+            "user_location": {"lat": lat, "lng": lng}
+        }
+    except Exception as e:
+        logger.error(f"Nearby help fetch failed: {e}")
+        raise HTTPException(status_code=500, detail="Failed to fetch nearby help")
 
 @app.post("/notify")
 async def send_notification(notification: Notification, uid: str = Depends(verify_token)):
-    """Create + send a notification manually."""
+    """Create + send a notification"""
     try:
         if db:
             db.collection("notifications").add(notification.dict())
 
-        # Optionally send push to user’s device
         if db:
             profile_doc = db.collection("users").document(uid).get()
             if profile_doc.exists:
@@ -342,10 +527,9 @@ async def send_notification(notification: Notification, uid: str = Depends(verif
         logger.error(f"Notification error: {e}")
         raise HTTPException(status_code=500, detail="Failed to send notification")
 
-
 @app.get("/notifications/nearby")
 async def get_nearby_notifications(lat: float, lng: float, radius_km: float = 5.0):
-    """Fetch notifications within given radius."""
+    """Fetch notifications within given radius"""
     try:
         if not db:
             return {"notifications": [], "count": 0}
@@ -363,24 +547,23 @@ async def get_nearby_notifications(lat: float, lng: float, radius_km: float = 5.
         logger.error(f"Fetch nearby notifications failed: {e}")
         raise HTTPException(status_code=500, detail="Failed to fetch notifications")
 
-
 @app.put("/profile")
 async def save_profile(profile: ProfileUpdate, uid: str = Depends(verify_token)):
-    """Save/update user profile + FCM token."""
+    """Save/update user profile + FCM token"""
     if not db:
-        return {"message": "DB not available"}
+        return {"message": "DB not available - running in demo mode"}
     try:
         db.collection("users").document(uid).set(profile.dict(), merge=True)
+        logger.info(f"✅ Profile updated for user: {uid}")
         return {"message": "Profile updated", "profile": profile.dict()}
     except Exception as e:
         logger.error(f"Profile save failed: {e}")
         raise HTTPException(status_code=500, detail="Profile save failed")
 
-
 @app.get("/profile")
 async def get_profile(uid: str = Depends(verify_token)):
     if not db:
-        return {"profile": {}}
+        return {"profile": {}, "demo_mode": True}
     try:
         doc = db.collection("users").document(uid).get()
         return {"profile": doc.to_dict() if doc.exists else {}}
@@ -388,30 +571,28 @@ async def get_profile(uid: str = Depends(verify_token)):
         logger.error(f"Profile fetch failed: {e}")
         raise HTTPException(status_code=500, detail="Profile fetch failed")
 
-
 @app.post("/contacts")
 async def add_contact(contact: Contact, uid: str = Depends(verify_token)):
     if not db:
-        return {"message": "DB not available"}
+        return {"message": "DB not available - running in demo mode"}
     try:
         db.collection("users").document(uid).collection("contacts").add(contact.dict())
+        logger.info(f"✅ Contact added for user: {uid}")
         return {"message": "Contact added"}
     except Exception as e:
         logger.error(f"Add contact failed: {e}")
         raise HTTPException(status_code=500, detail="Add contact failed")
 
-
 @app.get("/contacts")
 async def get_contacts(uid: str = Depends(verify_token)):
     if not db:
-        return {"contacts": []}
+        return {"contacts": [], "demo_mode": True}
     try:
         docs = db.collection("users").document(uid).collection("contacts").stream()
         return {"contacts": [doc.to_dict() for doc in docs]}
     except Exception as e:
         logger.error(f"Get contacts failed: {e}")
         raise HTTPException(status_code=500, detail="Get contacts failed")
-
 
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
