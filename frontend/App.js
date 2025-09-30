@@ -34,7 +34,7 @@ export default function App() {
     <AuthProvider>
       <NavigationContainer>
         <Stack.Navigator
-          initialRouteName="SwiftAid"
+          initialRouteName="Emergency"
           screenOptions={{
             headerShown: false,
           }}

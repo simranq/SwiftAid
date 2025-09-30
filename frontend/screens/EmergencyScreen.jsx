@@ -340,7 +340,7 @@ const EmergencyScreen = ({ navigation, route }) => {
                     </TouchableOpacity>
                 </View>
                 
-                <Text style={styles.headerTitle}>SwiftAid Emergency</Text>
+                <Text style={styles.headerTitle}>SwiftAid</Text>
                 
                 <View style={styles.headerRight} />
             </View>
@@ -461,10 +461,11 @@ const styles = StyleSheet.create({
     },
     headerTitle: {
         color: '#ff4444',
-        fontSize: 20,
+        fontSize: 45,
         fontWeight: '700',
         textAlign: 'center',
         flex: 2,
+        fontFamily: 'Montserrat_600SemiBold',
     },
     statusContainer: {
         alignItems: 'center',
@@ -476,6 +477,7 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         marginBottom: 8,
         textAlign: 'center',
+        fontFamily: 'Montserrat_600SemiBold',
     },
     statusSubtitle: {
         color: '#fff',
@@ -483,6 +485,7 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         opacity: 0.8,
         fontWeight: '600',
+        fontFamily: 'Montserrat_400Regular',
     },
     buttonContainer: {
         flex: 1,
@@ -523,6 +526,7 @@ const styles = StyleSheet.create({
         fontSize: 42,
         letterSpacing: 4,
         fontWeight: '700',
+        fontFamily: 'Montserrat_600SemiBold',
     },
     countdownContainer: {
         position: 'absolute',
@@ -532,12 +536,14 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 28,
         fontWeight: '700',
+        fontFamily: 'Montserrat_600SemiBold',
     },
     locationText: {
         color: '#fff',
         fontSize: 12,
         marginTop: 5,
         fontWeight: '600',
+        fontFamily: 'Montserrat_400Regular',
     },
     successContainer: {
         alignItems: 'center',
@@ -555,12 +561,14 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 48,
         fontWeight: '700',
+        fontFamily: 'Montserrat_600SemiBold',
     },
     successMessage: {
         color: '#4CAF50',
         fontSize: 20,
         fontWeight: '700',
         marginBottom: 20,
+        fontFamily: 'Montserrat_600SemiBold',
     },
     contactsContainer: {
         backgroundColor: '#1a1a1a',
@@ -573,6 +581,7 @@ const styles = StyleSheet.create({
         fontSize: 16,
         marginBottom: 12,
         fontWeight: '700',
+        fontFamily: 'Montserrat_600SemiBold',
     },
     contactItem: {
         flexDirection: 'row',
@@ -585,23 +594,26 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 14,
         fontWeight: '600',
+        fontFamily: 'Montserrat_400Regular',
     },
     contactNumber: {
         color: '#ff4444',
         fontSize: 14,
         fontWeight: '600',
+        fontFamily: 'Montserrat_400Regular',
     },
     returnHomeButton: {
         backgroundColor: '#4B0082',
         padding: 16,
         borderRadius: 8,
         alignItems: 'center',
-        marginTop: 10,
+        marginTop: 10,        
     },
     returnHomeButtonText: {
         color: '#fff',
         fontSize: 16,
         fontWeight: '700',
+        fontFamily: 'Montserrat_600SemiBold',
     },
     cancelButton: {
         backgroundColor: '#333',
@@ -614,6 +626,7 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 16,
         fontWeight: '600',
+        fontFamily: 'Montserrat_400Regular',
     },
 });
 
