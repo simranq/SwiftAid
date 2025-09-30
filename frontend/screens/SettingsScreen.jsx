@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { 
-    View, 
-    Text, 
-    TouchableOpacity, 
-    StyleSheet, 
-    Alert, 
+import {
+    View,
+    Text,
+    TouchableOpacity,
+    StyleSheet,
+    Alert,
     ScrollView,
-    Modal 
+    Modal
 } from 'react-native';
 import { useAuth } from '../utils/authContext';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,7 +16,6 @@ const SettingsScreen = ({ navigation }) => {
     const [language, setLanguage] = useState('en');
     const [showLanguageModal, setShowLanguageModal] = useState(false);
 
-    // Language translations
     const translations = {
         en: {
             title: 'Settings',
@@ -25,9 +24,8 @@ const SettingsScreen = ({ navigation }) => {
             email: 'Email',
             emergencyContacts: 'Emergency Contacts',
             privacy: 'Privacy & Security',
-            notifications: 'Notifications',
-            about: 'About SwiftAid',
             help: 'Help & Support',
+            about: 'About',
             logout: 'Logout',
             logoutConfirm: 'Are you sure you want to logout?',
             cancel: 'Cancel',
@@ -41,9 +39,8 @@ const SettingsScreen = ({ navigation }) => {
             email: 'ईमेल',
             emergencyContacts: 'आपातकालीन संपर्क',
             privacy: 'गोपनीयता और सुरक्षा',
-            notifications: 'सूचनाएं',
-            about: 'SwiftAid के बारे में',
             help: 'मदद और सहायता',
+            about: 'के बारे में',
             logout: 'लॉगआउट',
             logoutConfirm: 'क्या आप वाकई लॉगआउट करना चाहते हैं?',
             cancel: 'रद्द करें',
@@ -57,9 +54,8 @@ const SettingsScreen = ({ navigation }) => {
             email: 'Correo electrónico',
             emergencyContacts: 'Contactos de emergencia',
             privacy: 'Privacidad y seguridad',
-            notifications: 'Notificaciones',
-            about: 'Acerca de SwiftAid',
             help: 'Ayuda y soporte',
+            about: 'Acerca de',
             logout: 'Cerrar sesión',
             logoutConfirm: '¿Estás seguro de que quieres cerrar sesión?',
             cancel: 'Cancelar',
@@ -75,12 +71,12 @@ const SettingsScreen = ({ navigation }) => {
             t.logout,
             t.logoutConfirm,
             [
-                { 
-                    text: t.cancel, 
-                    style: 'cancel' 
+                {
+                    text: t.cancel,
+                    style: 'cancel'
                 },
-                { 
-                    text: t.confirm, 
+                {
+                    text: t.confirm,
                     onPress: () => {
                         logout();
                         navigation.reset({
@@ -114,7 +110,7 @@ const SettingsScreen = ({ navigation }) => {
             <View style={styles.modalOverlay}>
                 <View style={styles.modalContent}>
                     <Text style={styles.modalTitle}>{t.language}</Text>
-                    <ScrollView style={styles.languageList}>
+                    <View style={styles.languageList}>
                         {languages.map((lang) => (
                             <TouchableOpacity
                                 key={lang.code}
@@ -124,24 +120,19 @@ const SettingsScreen = ({ navigation }) => {
                                 ]}
                                 onPress={() => changeLanguage(lang.code)}
                             >
-                                <View style={styles.languageTextContainer}>
-                                    <Text style={[
-                                        styles.languageName,
-                                        language === lang.code && styles.selectedLanguageText
-                                    ]}>
-                                        {lang.native}
-                                    </Text>
-                                    <Text style={styles.languageEnglish}>
-                                        {lang.name}
-                                    </Text>
-                                </View>
+                                <Text style={[
+                                    styles.languageName,
+                                    language === lang.code && styles.selectedLanguageText
+                                ]}>
+                                    {lang.native}
+                                </Text>
                                 {language === lang.code && (
-                                    <Ionicons name="checkmark" size={20} color="#ff4444" />
+                                    <Ionicons name="checkmark" size={20} color="#4B0082" />
                                 )}
                             </TouchableOpacity>
                         ))}
-                    </ScrollView>
-                    <TouchableOpacity 
+                    </View>
+                    <TouchableOpacity
                         style={styles.modalCloseButton}
                         onPress={() => setShowLanguageModal(false)}
                     >
@@ -152,28 +143,28 @@ const SettingsScreen = ({ navigation }) => {
         </Modal>
     );
 
-    const SettingItem = ({ icon, title, onPress, value }) => (
+    const SettingItem = ({ icon, title, onPress, value, color = "#4B0082" }) => (
         <TouchableOpacity style={styles.settingItem} onPress={onPress}>
             <View style={styles.settingLeft}>
-                <Ionicons name={icon} size={22} color="#ff4444" />
+                <Ionicons name={icon} size={22} color={color} />
                 <Text style={styles.settingTitle}>{title}</Text>
             </View>
             <View style={styles.settingRight}>
                 {value && <Text style={styles.settingValue}>{value}</Text>}
-                <Ionicons name="chevron-forward" size={20} color="#666" />
+                <Ionicons name="chevron-forward" size={18} color="#999" />
             </View>
         </TouchableOpacity>
     );
 
     return (
         <View style={styles.container}>
-            {/* Header */}
+            {/* Simple Header */}
             <View style={styles.header}>
-                <TouchableOpacity 
+                <TouchableOpacity
                     style={styles.backButton}
                     onPress={() => navigation.goBack()}
                 >
-                    <Ionicons name="arrow-back" size={24} color="#fff" />
+                    <Ionicons name="arrow-back" size={24} color="#4B0082" />
                 </TouchableOpacity>
                 <Text style={styles.headerTitle}>{t.title}</Text>
                 <View style={styles.headerRight} />
@@ -187,21 +178,9 @@ const SettingsScreen = ({ navigation }) => {
                         <SettingItem
                             icon="person-outline"
                             title={t.email}
-                            value={user?.email || 'Not signed in'}
-                            onPress={() => {}}
+                            value={user?.email ? user.email.substring(0, 20) + (user.email.length > 20 ? '...' : '') : 'Not signed in'}
+                            onPress={() => { }}
                         />
-                        <SettingItem
-                            icon="people-outline"
-                            title={t.emergencyContacts}
-                            onPress={() => navigation.navigate('EmergencyContacts')}
-                        />
-                    </View>
-                </View>
-
-                {/* Preferences Section */}
-                <View style={styles.section}>
-                    <Text style={styles.sectionTitle}>Preferences</Text>
-                    <View style={styles.sectionContent}>
                         <SettingItem
                             icon="language-outline"
                             title={t.language}
@@ -209,8 +188,13 @@ const SettingsScreen = ({ navigation }) => {
                             onPress={() => setShowLanguageModal(true)}
                         />
                         <SettingItem
+                            icon="people-outline"
+                            title={t.emergencyContacts}
+                            onPress={() => navigation.navigate('EmergencyContacts')}
+                        />
+                        <SettingItem
                             icon="notifications-outline"
-                            title={t.notifications}
+                            title="Notifications"
                             onPress={() => navigation.navigate('NotificationSettings')}
                         />
                     </View>
@@ -258,56 +242,64 @@ const SettingsScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#000',
+        backgroundColor: '#F8F9FF',
     },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
         paddingHorizontal: 20,
-        paddingTop: 50,
+        paddingTop: 60,
         paddingBottom: 20,
-        backgroundColor: '#1a1a1a',
+        backgroundColor: '#fff',
+        borderBottomWidth: 1,
+        borderBottomColor: '#e0e0e0',
     },
     backButton: {
         padding: 5,
+        marginRight: 15,
     },
     headerTitle: {
-        color: '#fff',
+        color: '#4B0082',
         fontSize: 20,
-        fontWeight: 'bold',
-        fontFamily: 'Montserrat_600SemiBold',
+        fontFamily: 'Montserrat_700Regular',
+        flex: 1,
     },
     headerRight: {
-        width: 34, // Same as back button for balance
+        width: 34,
     },
     scrollView: {
         flex: 1,
         paddingHorizontal: 20,
+        paddingTop: 10,
     },
     section: {
-        marginTop: 20,
+        marginTop: 25,
     },
     sectionTitle: {
-        color: '#ff4444',
+        color: '#4B0082',
         fontSize: 16,
-        fontWeight: 'bold',
-        marginBottom: 10,
-        fontFamily: 'Montserrat_600SemiBold',
+        fontFamily: 'Montserrat_700Regular',
+        marginBottom: 12,
+        marginLeft: 5,
     },
     sectionContent: {
-        backgroundColor: '#1a1a1a',
-        borderRadius: 12,
+        backgroundColor: '#fff',
+        borderRadius: 15,
         overflow: 'hidden',
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.1,
+        shadowRadius: 3,
+        elevation: 2,
     },
     settingItem: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 16,
-        paddingHorizontal: 15,
+        paddingVertical: 18,
+        paddingHorizontal: 20,
         borderBottomWidth: 1,
-        borderBottomColor: '#333',
+        borderBottomColor: '#f0f0f0',
     },
     settingLeft: {
         flexDirection: 'row',
@@ -315,10 +307,10 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     settingTitle: {
-        color: '#fff',
+        color: '#333',
         fontSize: 16,
-        marginLeft: 12,
-        fontFamily: 'Montserrat_400Regular',
+        marginLeft: 15,
+        fontFamily: 'Montserrat_600SemiBold',
     },
     settingRight: {
         flexDirection: 'row',
@@ -327,56 +319,66 @@ const styles = StyleSheet.create({
     settingValue: {
         color: '#666',
         fontSize: 14,
-        marginRight: 8,
-        fontFamily: 'Montserrat_400Regular',
+        marginRight: 10,
+        fontFamily: 'Montserrat_500Medium',
     },
     logoutButton: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: '#ff4444',
-        padding: 16,
-        borderRadius: 10,
-        marginTop: 30,
-        marginBottom: 40,
+        backgroundColor: '#FF3366',
+        padding: 18,
+        borderRadius: 12,
+        marginTop: 40,
+        marginBottom: 30,
+        shadowColor: '#FF3366',
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.3,
+        shadowRadius: 4,
+        elevation: 3,
     },
     logoutButtonText: {
         color: '#fff',
         fontSize: 16,
-        fontWeight: 'bold',
+        fontFamily: 'Montserrat_700Regular',
         marginLeft: 8,
-        fontFamily: 'Montserrat_600SemiBold',
     },
     versionContainer: {
         alignItems: 'center',
-        marginTop: 20,
+        marginTop: 25,
     },
     versionText: {
-        color: '#666',
+        color: '#999',
         fontSize: 12,
-        fontFamily: 'Montserrat_400Regular',
+        fontFamily: 'Montserrat_500Medium',
     },
     // Modal Styles
     modalOverlay: {
         flex: 1,
         backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        justifyContent: 'flex-end',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
     },
     modalContent: {
-        backgroundColor: '#1a1a1a',
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
-        maxHeight: '60%',
+        backgroundColor: '#fff',
+        borderRadius: 20,
+        width: '100%',
+        maxWidth: 400,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 10 },
+        shadowOpacity: 0.3,
+        shadowRadius: 20,
+        elevation: 10,
     },
     modalTitle: {
-        color: '#fff',
+        color: '#4B0082',
         fontSize: 18,
-        fontWeight: 'bold',
+        fontFamily: 'Montserrat_700Regular',
         textAlign: 'center',
-        padding: 20,
+        padding: 25,
         borderBottomWidth: 1,
-        borderBottomColor: '#333',
-        fontFamily: 'Montserrat_600SemiBold',
+        borderBottomColor: '#f0f0f0',
     },
     languageList: {
         maxHeight: 300,
@@ -385,43 +387,32 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 16,
-        paddingHorizontal: 20,
+        paddingVertical: 18,
+        paddingHorizontal: 25,
         borderBottomWidth: 1,
-        borderBottomColor: '#333',
+        borderBottomColor: '#f0f0f0',
     },
     selectedLanguage: {
-        backgroundColor: '#2a1a1a',
-    },
-    languageTextContainer: {
-        flex: 1,
+        backgroundColor: '#F0F4FF',
     },
     languageName: {
-        color: '#fff',
+        color: '#333',
         fontSize: 16,
-        fontFamily: 'Montserrat_400Regular',
+        fontFamily: 'Montserrat_600SemiBold',
     },
     selectedLanguageText: {
-        color: '#ff4444',
-        fontWeight: 'bold',
-    },
-    languageEnglish: {
-        color: '#666',
-        fontSize: 12,
-        marginTop: 2,
-        fontFamily: 'Montserrat_400Regular',
+        color: '#4B0082',
     },
     modalCloseButton: {
-        padding: 16,
+        padding: 18,
         alignItems: 'center',
         borderTopWidth: 1,
-        borderTopColor: '#333',
+        borderTopColor: '#f0f0f0',
     },
     modalCloseText: {
-        color: '#ff4444',
+        color: '#4B0082',
         fontSize: 16,
-        fontWeight: 'bold',
-        fontFamily: 'Montserrat_600SemiBold',
+        fontFamily: 'Montserrat_700Regular',
     },
 });
 

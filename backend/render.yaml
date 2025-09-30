@@ -14,3 +14,5 @@ services:
         value: c960c04b17fc9d2d77683f29bea365e3
       - key: TWILIO_FROM
         value: +13183001595
+      - key: DEMO_MODE
+        value: false

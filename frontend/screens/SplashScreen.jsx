@@ -1,11 +1,24 @@
 import { useEffect, useRef } from "react";
 import { View, Animated, StyleSheet } from "react-native";
+import { useAuth } from "../utils/authContext";
 
 export default function SplashScreen({ navigation }) {
-  const scaleAnim = useRef(new Animated.Value(0)).current;
-
+  const { user, loading } = useAuth();
   useEffect(() => {
-    // This will engage the audience by using a zoom-in animation on the logo.
+    if (!loading) {
+      // Check if user is authenticated
+      if (user) {
+        // User is signed in, navigate to main app
+        navigation.replace('MainTabs');
+      } else {
+        // User is not signed in, navigate to login
+        navigation.replace('Login');
+      }
+    }
+  }, [user, loading, navigation]);
+
+  const scaleAnim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {    
     Animated.timing(scaleAnim, {
       toValue: 1,
       duration: 1500,

@@ -170,10 +170,13 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderColor: "rgba(255, 255, 255, 0.3)",
     borderWidth: 1,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
+    // shadowColor: "#000",
+    // shadowOffset: { width: 0, height: 4 },
+    // shadowOpacity: 0.3,
+    // shadowRadius: 10,
+
+    // Equivalent to CSS: box-shadow: 0 4px 10px 0 rgba(0,0,0,0.3);
+    boxShadow: "0 4px 10px 0 rgba(0,0,0,0.3)",
     elevation: 8,
   },
   title: {

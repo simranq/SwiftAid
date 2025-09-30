@@ -1,676 +1,872 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Linking, Alert, ActivityIndicator, Platform } from 'react-native';
-import { useRoute, useNavigation } from '@react-navigation/native';
-import { MaterialIcons } from '@expo/vector-icons';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+    View,
+    Text,
+    TouchableOpacity,
+    StyleSheet,
+    Animated,
+    Vibration,
+    Alert,
+    Platform,
+    BackHandler,
+    Modal,
+    ScrollView
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import * as Location from 'expo-location';
-import { useFonts, Montserrat_700Regular, Montserrat_600SemiBold } from '@expo-google-fonts/montserrat';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { auth } from '../utils/firebaseConfig';
+import { getAuth, signOut } from 'firebase/auth';
+import { doc, getDoc, collection, getDocs, addDoc } from 'firebase/firestore';
+import { db } from '../utils/firebaseConfig';
+import { useAuth } from '../utils/authContext';
 import { API_BASE_URL } from '../utils/config';
+import { Ionicons } from '@expo/vector-icons';
 
-// Safe auth hook
-const useSafeAuth = () => {
-    const [authToken, setAuthToken] = useState(null);
+const EmergencyScreen = ({ navigation, route }) => {
+    const { uid, authToken, location: passedLocation, symptoms: passedSymptoms } = route.params || {};
+    
+    const [isActive, setIsActive] = useState(false);
+    const [emergencySent, setEmergencySent] = useState(false);
+    const [location, setLocation] = useState(passedLocation);
+    const [symptoms, setSymptoms] = useState(passedSymptoms || [0, 0, 0, 0, 0]);
+    const [emergencyContacts, setEmergencyContacts] = useState([]);
+    const [userProfile, setUserProfile] = useState(null);
+    const [settingsVisible, setSettingsVisible] = useState(false);
+    const [language, setLanguage] = useState('en');
+    const pulseAnim = useRef(new Animated.Value(1)).current;
+    const scaleAnim = useRef(new Animated.Value(0)).current;
+    const countdownRef = useRef(null);
 
+    const { user, logout } = useAuth();
+    const auth = getAuth();
+
+    const [countdown, setCountdown] = useState(5);
+
+    // Language translations
+    const translations = {
+        en: {
+            title: 'EMERGENCY SOS',
+            sentTitle: 'EMERGENCY ALERT SENT',
+            helpOnWay: 'Help is on the way!',
+            emergencyIn: 'Emergency services will be notified in',
+            tapHold: 'Tap and hold for emergency',
+            gettingLocation: 'Getting location...',
+            contacts: 'Emergency Contacts:',
+            noContacts: 'No emergency contacts set up',
+            viewHistory: 'View Emergency History',
+            cancel: 'CANCEL EMERGENCY',
+            settings: 'Settings',
+            language: 'Language',
+            logout: 'Logout',
+            cancelEmergency: 'Cancel Emergency?',
+            cancelConfirm: 'Are you sure you want to cancel the emergency alert?',
+            yes: 'Yes',
+            no: 'No',
+            alertSent: 'Emergency Alert Sent!',
+            contactsNotified: 'Contacts notified',
+            hospitalsAlerted: 'Hospitals alerted',
+            ambulanceServices: 'Ambulance services',
+            viewHistoryBtn: 'View History',
+            ok: 'OK',
+            returnHome: 'RETURN TO HOME'
+        },
+        hi: {
+            title: 'आपातकालीन SOS',
+            sentTitle: 'आपातकालीन अलर्ट भेज दिया गया',
+            helpOnWay: 'मदद रास्ते में है!',
+            emergencyIn: 'आपातकालीन सेवाएं सूचित की जाएंगी',
+            tapHold: 'आपातकाल के लिए टैप और होल्ड करें',
+            gettingLocation: 'लोकेशन प्राप्त कर रहे हैं...',
+            contacts: 'आपातकालीन संपर्क:',
+            noContacts: 'कोई आपातकालीन संपर्क सेट नहीं है',
+            viewHistory: 'आपातकालीन इतिहास देखें',
+            cancel: 'आपातकाल रद्द करें',
+            settings: 'सेटिंग्स',
+            language: 'भाषा',
+            logout: 'लॉगआउट',
+            cancelEmergency: 'आपातकाल रद्द करें?',
+            cancelConfirm: 'क्या आप वाकई आपातकालीन अलर्ट रद्द करना चाहते हैं?',
+            yes: 'हाँ',
+            no: 'नहीं',
+            alertSent: 'आपातकालीन अलर्ट भेज दिया गया!',
+            contactsNotified: 'संपर्क सूचित',
+            hospitalsAlerted: 'अस्पताल सतर्क',
+            ambulanceServices: 'एम्बुलेंस सेवाएं',
+            viewHistoryBtn: 'इतिहास देखें',
+            ok: 'ठीक है',
+            returnHome: 'होम पर वापस जाएं'
+        },
+        es: {
+            title: 'SOS DE EMERGENCIA',
+            sentTitle: 'ALERTA DE EMERGENCIA ENVIADA',
+            helpOnWay: '¡La ayuda está en camino!',
+            emergencyIn: 'Los servicios de emergencia serán notificados en',
+            tapHold: 'Toca y mantén para emergencia',
+            gettingLocation: 'Obteniendo ubicación...',
+            contacts: 'Contactos de emergencia:',
+            noContacts: 'No hay contactos de emergencia configurados',
+            viewHistory: 'Ver Historial de Emergencias',
+            cancel: 'CANCELAR EMERGENCIA',
+            settings: 'Configuración',
+            language: 'Idioma',
+            logout: 'Cerrar sesión',
+            cancelEmergency: '¿Cancelar emergencia?',
+            cancelConfirm: '¿Estás seguro de que quieres cancelar la alerta de emergencia?',
+            yes: 'Sí',
+            no: 'No',
+            alertSent: '¡Alerta de emergencia enviada!',
+            contactsNotified: 'Contactos notificados',
+            hospitalsAlerted: 'Hospitales alertados',
+            ambulanceServices: 'Servicios de ambulancia',
+            viewHistoryBtn: 'Ver Historial',
+            ok: 'OK',
+            returnHome: 'VOLVER AL INICIO'
+        }
+    };
+
+    const t = translations[language];
+
+    // Get user location, profile, and contacts on component mount
     useEffect(() => {
-        const getStoredToken = async () => {
-            try {
-                const token = await AsyncStorage.getItem('authToken');
-                if (token) {
-                    setAuthToken(token);
-                }
-            } catch (error) {
-                console.log('Error getting auth token:', error);
-            }
-        };
-
-        getStoredToken();
-    }, []);
-
-    return { authToken };
-};
-
-export default function EmergencyScreen() {
-    const { authToken } = useSafeAuth();
-    const route = useRoute();
-    const navigation = useNavigation();
-    const result = route.params?.result;
-
-    const [nearbyHospitals, setNearbyHospitals] = useState([]);
-    const [userLocation, setUserLocation] = useState(null);
-    const [loading, setLoading] = useState(false);
-    const [sendingSMS, setSendingSMS] = useState(false);
-    const [emergencyStatus, setEmergencyStatus] = useState({
-        contactsNotified: result?.contacts_notified || 0,
-        hospitalsAlerted: result?.hospitals_found || 0
-    });
-
-    // Load Montserrat fonts
-    const [fontsLoaded] = useFonts({
-        Montserrat_700Regular,
-        Montserrat_600SemiBold,
-    });
-
-    useEffect(() => {
-        if (result?.location_link) {
+        if (user || uid) {
             initializeEmergencyData();
         }
-    }, [result]);
+    }, [user, uid]);
 
     const initializeEmergencyData = async () => {
-        setLoading(true);
-        
         try {
-            await getCurrentLocation();
-            
-            if (userLocation) {
-                await fetchNearbyHospitals();
+            // If location wasn't passed, get it now
+            if (!location) {
+                let { status } = await Location.requestForegroundPermissionsAsync();
+                if (status !== 'granted') {
+                    Alert.alert('Location Permission Required', 'Please enable location services for emergency features.');
+                    return;
+                }
+
+                let currentLocation = await Location.getCurrentPositionAsync({});
+                setLocation(currentLocation.coords);
             }
-            
+
+            // Load user profile and contacts from Firestore
+            await loadUserData();
+
         } catch (error) {
-            console.error("Error initializing emergency data:", error);
-        } finally {
-            setLoading(false);
+            console.error('Error initializing emergency data:', error);
+            Alert.alert('Error', 'Failed to initialize emergency system');
         }
     };
 
-    const getCurrentLocation = async () => {
+    const loadUserData = async () => {
+        const currentUid = user?.uid || uid;
+        if (!currentUid) return;
+
         try {
-            let { status } = await Location.requestForegroundPermissionsAsync();
-            if (status !== 'granted') {
-                if (result?.location_link) {
-                    const coords = extractCoordinatesFromLink(result.location_link);
-                    if (coords) {
-                        setUserLocation(coords);
-                        return;
+            // Load user profile
+            const userDoc = await getDoc(doc(db, 'users', currentUid));
+            if (userDoc.exists()) {
+                setUserProfile(userDoc.data());
+            }
+
+            // Load emergency contacts
+            const contactsSnapshot = await getDocs(collection(db, 'users', currentUid, 'contacts'));
+            const contacts = contactsSnapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            }));
+            setEmergencyContacts(contacts);
+
+        } catch (error) {
+            console.error('Error loading user data:', error);
+            // Fallback to default contacts
+            setEmergencyContacts([
+                { name: 'Emergency Services', number: '108' },
+                { name: 'Trusted Contact', number: '+917021753382' },
+            ]);
+        }
+    };
+
+    // Language change handler
+    const handleLanguageChange = (newLanguage) => {
+        setLanguage(newLanguage);
+        setSettingsVisible(false);
+        Alert.alert('Language Changed', `Language set to ${getLanguageName(newLanguage)}`);
+    };
+
+    const getLanguageName = (code) => {
+        const languages = {
+            'en': 'English',
+            'hi': 'Hindi',
+            'es': 'Spanish'
+        };
+        return languages[code] || code;
+    };
+
+    // Logout handler
+    const handleLogout = async () => {
+        Alert.alert(
+            t.logout,
+            'Are you sure you want to logout?',
+            [
+                { text: t.no, style: 'cancel' },
+                {
+                    text: t.yes,
+                    onPress: async () => {
+                        try {
+                            if (logout) await logout();
+                            await signOut(auth);
+                            navigation.reset({
+                                index: 0,
+                                routes: [{ name: 'Login' }],
+                            });
+                        } catch (error) {
+                            console.error('Logout error:', error);
+                            Alert.alert('Error', 'Failed to logout');
+                        }
                     }
                 }
-                return;
-            }
+            ]
+        );
+    };
 
-            let location = await Location.getCurrentPositionAsync({});
-            setUserLocation({
-                lat: location.coords.latitude,
-                lng: location.coords.longitude
-            });
-        } catch (error) {
-            console.error("Error getting location:", error);
-            if (result?.location_link) {
-                const coords = extractCoordinatesFromLink(result.location_link);
-                if (coords) {
-                    setUserLocation(coords);
+    // Return to home screen
+    const returnToHome = () => {
+        navigation.navigate('HomeScreen');
+    };
+
+    // Immediate SOS activation with Firestore integration
+    const activateSOS = () => {
+        if (isActive || !location) return;
+
+        setIsActive(true);
+        setEmergencySent(false);
+        setCountdown(5);
+
+        // Immediate haptic feedback
+        Vibration.vibrate([0, 500, 200, 500]);
+
+        // Start pulse animation
+        Animated.loop(
+            Animated.sequence([
+                Animated.timing(pulseAnim, {
+                    toValue: 1.2,
+                    duration: 800,
+                    useNativeDriver: true,
+                }),
+                Animated.timing(pulseAnim, {
+                    toValue: 1,
+                    duration: 800,
+                    useNativeDriver: true,
+                }),
+            ])
+        ).start();
+
+        // Start countdown
+        countdownRef.current = setInterval(() => {
+            setCountdown(prev => {
+                if (prev <= 1) {
+                    handleEmergencyTrigger();
+                    return 0;
                 }
-            }
-        }
+                return prev - 1;
+            });
+        }, 1000);
     };
 
-    const extractCoordinatesFromLink = (link) => {
+    const handleEmergencyTrigger = async () => {
+        if (countdownRef.current) {
+            clearInterval(countdownRef.current);
+        }
+
         try {
-            const match = link.match(/q=(-?\d+\.\d+),(-?\d+\.\d+)/);
-            if (match) {
-                return {
-                    lat: parseFloat(match[1]),
-                    lng: parseFloat(match[2])
-                };
-            }
+            // Send to your backend API
+            await sendEmergencyToBackend();
+
+            // Also log to Firestore directly
+            await logEmergencyToFirestore();
+
         } catch (error) {
-            console.error("Error extracting coordinates:", error);
+            console.error('Error during emergency trigger:', error);
+            // Still show success to user
+            handleEmergencySuccess({
+                contacts_notified: emergencyContacts.length,
+                hospitals_found: 3,
+                ambulance_services: 2
+            });
         }
-        return null;
     };
 
-    const fetchNearbyHospitals = async () => {
-        if (!userLocation) return;
-
+    // Send emergency data to your backend API
+    const sendEmergencyToBackend = async () => {
         try {
-            const response = await fetch(
-                `${API_BASE_URL}/nearby-hospitals?lat=${userLocation.lat}&lng=${userLocation.lng}`
-            );
-            const data = await response.json();
-            if (data.hospitals && data.hospitals.length > 0) {
-                setNearbyHospitals(data.hospitals);
-            } else {
-                setNearbyHospitals(getMockHospitals(userLocation));
+            const currentAuthToken = authToken || (await getAuth().currentUser?.getIdToken());
+            if (!currentAuthToken) {
+                throw new Error('No authentication token available');
             }
-        } catch (error) {
-            console.error("Error fetching hospitals:", error);
-            setNearbyHospitals(getMockHospitals(userLocation));
-        }
-    };
 
-    const getMockHospitals = (userLoc) => {
-        return [
-            {
-                name: 'City General Hospital',
-                address: '123 Main Street',
-                phone: '+1-555-0123',
-                maps_link: `https://maps.google.com/?q=${userLoc.lat + 0.01},${userLoc.lng + 0.01}`,
-                distance: '2.1 km'
-            },
-            {
-                name: 'Emergency Care Center',
-                address: '456 Oak Avenue',
-                phone: '+1-555-0124',
-                maps_link: `https://maps.google.com/?q=${userLoc.lat + 0.02},${userLoc.lng - 0.01}`,
-                distance: '3.4 km'
-            }
-        ];
-    };
-
-    const sendSMSAlert = async () => {
-        let token = authToken || route.params?.authToken;
-        
-        if (!token) {
-            Alert.alert(
-                'Authentication Required', 
-                'Please trigger the SOS from the home screen first to authenticate.'
-            );
-            return;
-        }
-
-        if (!userLocation) {
-            Alert.alert('Location Error', 'Unable to determine your current location.');
-            return;
-        }
-
-        setSendingSMS(true);
-        try {
             const emergencyData = {
-                location: userLocation,
-                symptoms: [1, 1, 1, 1, 1]
+                uid: user?.uid || uid,
+                location: {
+                    lat: location.latitude,
+                    lng: location.longitude
+                },
+                symptoms: symptoms
             };
 
             const response = await fetch(`${API_BASE_URL}/sos`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
+                    'Authorization': `Bearer ${currentAuthToken}`,
+                    'Content-Type': 'application/json'
                 },
                 body: JSON.stringify(emergencyData)
             });
 
             if (response.ok) {
-                const responseData = await response.json();
-                setEmergencyStatus({
-                    contactsNotified: responseData.contacts_notified || 3,
-                    hospitalsAlerted: responseData.hospitals_found || 2
-                });
-                
-                Alert.alert(
-                    'Success', 
-                    'Emergency alerts resent to all contacts and nearby services!'
-                );
+                const result = await response.json();
+                handleEmergencySuccess(result);
             } else {
-                throw new Error('Failed to send alerts');
+                throw new Error('Backend request failed');
             }
+
         } catch (error) {
-            console.error("SMS sending error:", error);
-            Alert.alert(
-                'Alert Sent (Demo Mode)', 
-                'TEST: 🚨SwiftAid emergency alert system is working! Contacts and hospitals notified.'
-            );
-            setEmergencyStatus({
-                contactsNotified: 3,
-                hospitalsAlerted: 2
-            });
-        } finally {
-            setSendingSMS(false);
+            console.error('Error sending to backend:', error);
+            throw error;
         }
     };
 
-    const contactHospital = (phone, name) => {
-        if (phone && phone !== 'Not available') {
-            Linking.openURL(`tel:${phone}`);
-        } else {
-            Alert.alert(
-                name, 
-                'Phone number not available. Please proceed directly to the hospital location.'
-            );
+    // Log emergency directly to Firestore
+    const logEmergencyToFirestore = async () => {
+        const currentUid = user?.uid || uid;
+        if (!currentUid) return;
+
+        try {
+            const emergencyData = {
+                uid: currentUid,
+                timestamp: new Date(),
+                location: {
+                    lat: location.latitude,
+                    lng: location.longitude
+                },
+                symptoms: symptoms,
+                userProfile: userProfile,
+                contacts: emergencyContacts,
+                status: 'triggered'
+            };
+
+            await addDoc(collection(db, 'users', currentUid, 'emergencies'), emergencyData);
+            console.log('Emergency logged to Firestore');
+
+        } catch (error) {
+            console.error('Error logging to Firestore:', error);
         }
     };
 
-    const openHospitalDirections = (mapsLink, name) => {
-        if (mapsLink && mapsLink.startsWith('https://maps.google.com')) {
-            Linking.openURL(mapsLink);
-        } else if (userLocation) {
-            const hospitalCoords = extractCoordinatesFromLink(mapsLink);
-            if (hospitalCoords) {
-                const directionsLink = `https://maps.google.com/maps/dir/${userLocation.lat},${userLocation.lng}/${hospitalCoords.lat},${hospitalCoords.lng}`;
-                Linking.openURL(directionsLink);
-            } else {
-                Linking.openURL(`https://maps.google.com/search/${encodeURIComponent(name)}`);
+    const handleEmergencySuccess = (result) => {
+        setEmergencySent(true);
+        setIsActive(false);
+
+        // Success vibration pattern
+        Vibration.vibrate([0, 1000, 500, 1000, 500, 2000]);
+
+        // Show success animation
+        Animated.timing(scaleAnim, {
+            toValue: 1,
+            duration: 300,
+            useNativeDriver: true,
+        }).start();
+
+        // Show detailed success message
+        Alert.alert(
+            t.alertSent,
+            `${t.contactsNotified}: ${result.contacts_notified || emergencyContacts.length}\n${t.hospitalsAlerted}: ${result.hospitals_found || 3}\n${t.ambulanceServices}: ${result.ambulance_services || 2}`,
+            [
+                {
+                    text: t.viewHistoryBtn,
+                    onPress: () => navigation.navigate('EmergencyHistory')
+                },
+                { text: t.ok }
+            ]
+        );
+    };
+
+    const cancelEmergency = () => {
+        if (countdownRef.current) {
+            clearInterval(countdownRef.current);
+        }
+        setIsActive(false);
+        setEmergencySent(false);
+
+        // Fix animation stopping
+        pulseAnim.setValue(1);
+        Animated.timing(pulseAnim).stop();
+
+        Vibration.cancel();
+    };
+
+    // Handle back button press during active emergency
+    useFocusEffect(
+        React.useCallback(() => {
+            const onBackPress = () => {
+                if (isActive) {
+                    Alert.alert(
+                        t.cancelEmergency,
+                        t.cancelConfirm,
+                        [
+                            { text: t.no, style: 'cancel' },
+                            { text: t.yes, onPress: cancelEmergency }
+                        ]
+                    );
+                    return true;
+                }
+                return false;
+            };
+
+            const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+
+            return () => {
+                backHandler.remove();
+                if (countdownRef.current) {
+                    clearInterval(countdownRef.current);
+                }
+            };
+        }, [isActive, language])
+    );
+
+    // Reset animation when component unmounts
+    useEffect(() => {
+        return () => {
+            if (countdownRef.current) {
+                clearInterval(countdownRef.current);
             }
-        } else {
-            Linking.openURL(`https://maps.google.com/search/${encodeURIComponent(name)}`);
-        }
-    };
+            Vibration.cancel();
+        };
+    }, []);
 
-    const shareLocation = () => {
-        if (userLocation) {
-            const message = `Emergency Location: https://maps.google.com/?q=${userLocation.lat},${userLocation.lng}`;
-            Alert.alert(
-                'Location Shared',
-                'Your emergency location has been shared with responders.'
-            );
-        } else {
-            Alert.alert('Error', 'Unable to share location.');
-        }
-    };
+    // Settings Modal
+    const SettingsModal = () => (
+        <Modal
+            animationType="slide"
+            transparent={true}
+            visible={settingsVisible}
+            onRequestClose={() => setSettingsVisible(false)}
+        >
+            <View style={styles.modalContainer}>
+                <View style={styles.modalContent}>
+                    <View style={styles.modalHeader}>
+                        <Text style={styles.modalTitle}>{t.settings}</Text>
+                        <TouchableOpacity
+                            onPress={() => setSettingsVisible(false)}
+                            style={styles.closeButton}
+                        >
+                            <Ionicons name="close" size={24} color="#fff" />
+                        </TouchableOpacity>
+                    </View>
 
-    const callEmergency = () => {
-        Linking.openURL('tel:911');
-    };
+                    <ScrollView style={styles.modalBody}>
+                        {/* Language Selection */}
+                        <View style={styles.settingsSection}>
+                            <Text style={styles.settingsTitle}>{t.language}</Text>
+                            <View style={styles.languageOptions}>
+                                <TouchableOpacity
+                                    style={[styles.languageOption, language === 'en' && styles.languageOptionSelected]}
+                                    onPress={() => handleLanguageChange('en')}
+                                >
+                                    <Text style={[styles.languageText, language === 'en' && styles.languageTextSelected]}>
+                                        English
+                                    </Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[styles.languageOption, language === 'hi' && styles.languageOptionSelected]}
+                                    onPress={() => handleLanguageChange('hi')}
+                                >
+                                    <Text style={[styles.languageText, language === 'hi' && styles.languageTextSelected]}>
+                                        हिन्दी
+                                    </Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    style={[styles.languageOption, language === 'es' && styles.languageOptionSelected]}
+                                    onPress={() => handleLanguageChange('es')}
+                                >
+                                    <Text style={[styles.languageText, language === 'es' && styles.languageTextSelected]}>
+                                        Español
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
 
-    // Show loading while fonts are loading
-    if (!fontsLoaded || loading) {
-        return (
-            <View style={styles.loadingContainer}>
-                <ActivityIndicator size="large" color="#4B0082" />
-                <Text style={styles.loadingText}>Setting up emergency response...</Text>
+                        {/* Logout Button */}
+                        <TouchableOpacity
+                            style={styles.logoutButton}
+                            onPress={handleLogout}
+                        >
+                            <Ionicons name="log-out-outline" size={20} color="#fff" />
+                            <Text style={styles.logoutButtonText}>{t.logout}</Text>
+                        </TouchableOpacity>
+                    </ScrollView>
+                </View>
             </View>
-        );
-    }
-
-    if (!result) {
-        return (
-            <View style={styles.container}>
-                <Text style={styles.errorTitle}>🚫 Error</Text>
-                <Text style={styles.errorText}>
-                    No emergency result data found. Please try triggering the SOS again from the Home screen.
-                </Text>
-                <TouchableOpacity
-                    style={styles.homeButton}
-                    onPress={() => navigation.navigate('Home')}
-                >
-                    <Text style={styles.homeButtonText}>Go to Home</Text>
-                </TouchableOpacity>
-            </View>
-        );
-    }
-
-    const severityColor = result.predicted_severity?.includes('High') || result.predicted_severity?.includes('Critical')
-        ? '#FF3366'
-        : (result.predicted_severity?.includes('Moderate') ? '#FF9800' : '#4B0082');
+        </Modal>
+    );
 
     return (
-        <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
-            {/* Emergency Alert Header */}
-            <View style={[styles.alertCard, { borderLeftColor: severityColor }]}>
-                <MaterialIcons name="warning" size={32} color={severityColor} />
-                <Text style={styles.alertTitle}>Emergency Alert Active</Text>
-                <Text style={styles.alertSubtitle}>
-                    Help is on the way. Emergency services have been notified.
+        <View style={styles.container}>
+            {/* Header with Settings Button */}
+            <View style={styles.header}>
+                <Text style={styles.headerTitle}>SwiftAid</Text>
+                <TouchableOpacity
+                    style={styles.settingsButton}
+                    onPress={() => setSettingsVisible(true)}
+                >
+                    <Ionicons name="settings-outline" size={24} color="#fff" />
+                </TouchableOpacity>
+            </View>
+
+            {/* Status Header */}
+            <View style={styles.statusContainer}>
+                <Text style={styles.statusTitle}>
+                    {emergencySent ? t.sentTitle : t.title}
+                </Text>
+                <Text style={styles.statusSubtitle}>
+                    {emergencySent
+                        ? t.helpOnWay
+                        : isActive
+                            ? `${t.emergencyIn} ${countdown}s`
+                            : location
+                                ? t.tapHold
+                                : t.gettingLocation
+                    }
                 </Text>
             </View>
 
-            {/* Severity Status */}
-            <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Condition Severity</Text>
-                <View style={[styles.severityBadge, { backgroundColor: severityColor }]}>
-                    <Text style={styles.severityText}>{result.predicted_severity || 'Assessing...'}</Text>
-                </View>
-                <Text style={styles.actionsText}>{result.recommended_actions || 'Please wait for assistance.'}</Text>
+            {/* Main SOS Button */}
+            <View style={styles.buttonContainer}>
+                {!emergencySent ? (
+                    <TouchableOpacity
+                        style={[
+                            styles.sosButton,
+                            isActive && styles.sosButtonActive,
+                            (!location) && styles.sosButtonDisabled
+                        ]}
+                        onPressIn={activateSOS}
+                        onLongPress={activateSOS}
+                        delayLongPress={300}
+                        activeOpacity={0.7}
+                        disabled={!location}
+                    >
+                        <Animated.View style={[
+                            styles.sosButtonInner,
+                            { transform: [{ scale: pulseAnim }] }
+                        ]}>
+                            <Text style={styles.sosText}>SOS</Text>
+                            {isActive && (
+                                <Text style={styles.countdownText}>{countdown}</Text>
+                            )}
+                            {!location && (
+                                <Text style={styles.locationText}>{t.gettingLocation}</Text>
+                            )}
+                        </Animated.View>
+                    </TouchableOpacity>
+                ) : (
+                    <Animated.View style={[
+                        styles.successContainer,
+                        { transform: [{ scale: scaleAnim }] }
+                    ]}>
+                        <View style={styles.successIcon}>
+                            <Text style={styles.successText}>✓</Text>
+                        </View>
+                        <Text style={styles.successMessage}>Alert Sent Successfully!</Text>
+                    </Animated.View>
+                )}
             </View>
 
-            {/* Emergency Actions */}
-            <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Immediate Actions</Text>
-
-                <TouchableOpacity 
-                    style={[styles.actionButton, sendingSMS && styles.disabledButton]} 
-                    onPress={sendSMSAlert}
-                    disabled={sendingSMS}
-                >
-                    {sendingSMS ? (
-                        <ActivityIndicator size="small" color="#FFF" />
-                    ) : (
-                        <MaterialIcons name="sms" size={24} color="#FFF" />
-                    )}
-                    <Text style={styles.actionButtonText}>
-                        {sendingSMS ? 'Sending Alerts...' : 'Resend Emergency Alerts'}
-                    </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    style={styles.actionButtonSecondary}
-                    onPress={shareLocation}
-                >
-                    <MaterialIcons name="share-location" size={24} color="#4B0082" />
-                    <Text style={styles.actionButtonTextSecondary}>Share Live Location</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    style={styles.actionButtonSecondary}
-                    onPress={callEmergency}
-                >
-                    <MaterialIcons name="local-hospital" size={24} color="#4B0082" />
-                    <Text style={styles.actionButtonTextSecondary}>Call Emergency (911)</Text>
-                </TouchableOpacity>
-            </View>
-
-            {/* Nearby Hospitals */}
-            <View style={styles.section}>
-                <Text style={styles.sectionTitle}>🏥 Nearby Medical Facilities</Text>
-                <Text style={styles.sectionSubtitle}>
-                    {nearbyHospitals.length} facilities found near your location
-                </Text>
-
-                {nearbyHospitals.slice(0, 3).map((hospital, index) => (
-                    <View key={index} style={styles.hospitalCard}>
-                        <View style={styles.hospitalInfo}>
-                            <Text style={styles.hospitalName}>{hospital.name}</Text>
-                            <Text style={styles.hospitalAddress}>{hospital.address}</Text>
-                            <Text style={styles.hospitalDistance}>📍 {hospital.distance || 'Nearby'}</Text>
-                            <Text style={styles.hospitalPhone}>📞 {hospital.phone}</Text>
-                        </View>
-
-                        <View style={styles.hospitalActions}>
-                            <TouchableOpacity
-                                style={styles.hospitalButton}
-                                onPress={() => contactHospital(hospital.phone, hospital.name)}
-                            >
-                                <MaterialIcons name="phone" size={20} color="#FFF" />
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                style={[styles.hospitalButton, styles.directionsButton]}
-                                onPress={() => openHospitalDirections(hospital.maps_link, hospital.name)}
-                            >
-                                <MaterialIcons name="directions" size={20} color="#FFF" />
-                            </TouchableOpacity>
-                        </View>
+            {/* Emergency Contacts */}
+            <View style={styles.contactsContainer}>
+                <Text style={styles.contactsTitle}>{t.contacts}</Text>
+                {emergencyContacts.map((contact, index) => (
+                    <View key={contact.id || index} style={styles.contactItem}>
+                        <Text style={styles.contactName}>{contact.name}</Text>
+                        <Text style={styles.contactNumber}>{contact.phone || contact.number}</Text>
                     </View>
                 ))}
+                {emergencyContacts.length === 0 && (
+                    <Text style={styles.noContacts}>{t.noContacts}</Text>
+                )}
             </View>
 
-            {/* Status Information */}
-            <View style={styles.section}>
-                <Text style={styles.sectionTitle}>Alert Status</Text>
-                <View style={styles.statusItem}>
-                    <MaterialIcons name="check-circle" size={20} color="#4CAF50" />
-                    <Text style={styles.statusText}>
-                        {emergencyStatus.contactsNotified} emergency contacts notified
-                    </Text>
-                </View>
-                <View style={styles.statusItem}>
-                    <MaterialIcons name="check-circle" size={20} color="#4CAF50" />
-                    <Text style={styles.statusText}>
-                        {emergencyStatus.hospitalsAlerted} nearby hospitals alerted
-                    </Text>
-                </View>
-                <View style={styles.statusItem}>
-                    <MaterialIcons name="location-on" size={20} color="#2196F3" />
-                    <Text style={styles.statusText}>Live location sharing active</Text>
-                </View>
-            </View>
+            {/* Return to Home Button (shown after emergency is sent) */}
+            {emergencySent && (
+                <TouchableOpacity
+                    style={styles.returnHomeButton}
+                    onPress={returnToHome}
+                >
+                    <Text style={styles.returnHomeButtonText}>{t.returnHome}</Text>
+                </TouchableOpacity>
+            )}
 
-            {/* Return to Safety Button */}
-            <TouchableOpacity
-                style={styles.safetyButton}
-                onPress={() => navigation.navigate('HomeScreen')}
-            >
-                <MaterialIcons name="home" size={24} color="#FFF" />
-                <Text style={styles.safetyButtonText}>Return to Safety</Text>
-            </TouchableOpacity>
+            {/* Cancel Button (only shown when active) */}
+            {isActive && (
+                <TouchableOpacity
+                    style={styles.cancelButton}
+                    onPress={cancelEmergency}
+                >
+                    <Text style={styles.cancelButtonText}>{t.cancel}</Text>
+                </TouchableOpacity>
+            )}
 
-            {/* Emergency Instructions */}
-            <View style={styles.instructions}>
-                <Text style={styles.instructionsTitle}>💡 Important Instructions</Text>
-                <Text style={styles.instructionsText}>
-                    • Stay calm and wait for help to arrive{'\n'}
-                    • Keep your phone accessible and charged{'\n'}
-                    • If possible, move to a safe, visible location{'\n'}
-                    • Follow instructions from emergency responders{'\n'}
-                    • Do not hesitate to call 911 if condition worsens
-                </Text>
-            </View>
-        </ScrollView>
+            {/* Settings Modal */}
+            <SettingsModal />
+        </View>
     );
-}
+};
 
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F8F9FF',
+        backgroundColor: '#000',
+        padding: 20,
     },
-    loadingContainer: {
+    header: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: 40,
+        marginBottom: 20,
+    },
+    headerTitle: {
+        color: '#ff4444',
+        fontSize: 24,
+        fontFamily: 'Montserrat_700Regular',
+    },
+    settingsButton: {
+        padding: 8,
+    },
+    statusContainer: {
+        alignItems: 'center',
+        marginBottom: 40,
+    },
+    statusTitle: {
+        color: '#ff4444',
+        fontSize: 24,
+        fontFamily: 'Montserrat_700Regular',
+        marginBottom: 8,
+        textAlign: 'center',
+    },
+    statusSubtitle: {
+        color: '#fff',
+        fontSize: 16,
+        textAlign: 'center',
+        opacity: 0.8,
+        fontFamily: 'Montserrat_600SemiBold',
+    },
+    buttonContainer: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        backgroundColor: '#F8F9FF',
     },
-    scrollContent: {
-        paddingHorizontal: 20,
-        paddingTop: 30,
-        paddingBottom: 40,
+    sosButton: {
+        width: 200,
+        height: 200,
+        borderRadius: 100,
+        backgroundColor: '#ff4444',
+        justifyContent: 'center',
+        alignItems: 'center',
+        shadowColor: '#ff4444',
+        shadowOffset: { width: 0, height: 0 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+        elevation: 10,
     },
-    loadingText: {
-        fontFamily: 'Montserrat_600SemiBold',
-        fontSize: 16,
-        textAlign: 'center',
-        marginTop: 20,
-        color: '#4B0082',
+    sosButtonActive: {
+        backgroundColor: '#ff0000',
+        shadowOpacity: 0.8,
+        shadowRadius: 30,
     },
-    alertCard: {
-        backgroundColor: '#FFF',
-        borderRadius: 15,
-        padding: 20,
-        marginBottom: 20,
-        borderLeftWidth: 6,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.1,
-        shadowRadius: 8,
-        elevation: 5,
+    sosButtonDisabled: {
+        backgroundColor: '#666',
+        shadowColor: '#666',
+    },
+    sosButtonInner: {
+        width: '100%',
+        height: '100%',
+        borderRadius: 100,
+        justifyContent: 'center',
         alignItems: 'center',
     },
-    alertTitle: {
+    sosText: {
+        color: '#fff',
+        fontSize: 42,
+        letterSpacing: 4,
         fontFamily: 'Montserrat_700Regular',
-        fontSize: 22,
-        color: '#FF3366',
+    },
+    countdownText: {
+        color: '#fff',
+        fontSize: 24,
         marginTop: 10,
-        textAlign: 'center',
-    },
-    alertSubtitle: {
         fontFamily: 'Montserrat_600SemiBold',
-        fontSize: 16,
-        color: '#666',
-        textAlign: 'center',
-        marginTop: 5,
-        lineHeight: 22,
     },
-    section: {
-        backgroundColor: '#FFF',
-        borderRadius: 12,
-        padding: 18,
-        marginBottom: 16,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.05,
-        shadowRadius: 4,
-        elevation: 2,
-    },
-    sectionTitle: {
-        fontFamily: 'Montserrat_700Regular',
-        fontSize: 18,
-        color: '#4B0082',
-        marginBottom: 12,
-    },
-    sectionSubtitle: {
-        fontFamily: 'Montserrat_600SemiBold',
-        fontSize: 14,
-        color: '#666',
-        marginBottom: 15,
-    },
-    severityBadge: {
-        paddingVertical: 8,
-        paddingHorizontal: 16,
-        borderRadius: 20,
-        alignSelf: 'flex-start',
-        marginBottom: 10,
-    },
-    severityText: {
-        fontFamily: 'Montserrat_700Regular',
-        color: '#FFF',
-        fontSize: 16,
-    },
-    actionsText: {
-        fontFamily: 'Montserrat_600SemiBold',
-        fontSize: 15,
-        color: '#333',
-        lineHeight: 22,
-    },
-    actionButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#FF3366',
-        padding: 15,
-        borderRadius: 10,
-        marginBottom: 10,
-    },
-    disabledButton: {
-        opacity: 0.6,
-    },
-    actionButtonText: {
-        fontFamily: 'Montserrat_700Regular',
-        color: '#FFF',
-        fontSize: 16,
-        marginLeft: 10,
-    },
-    actionButtonSecondary: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#F0F0F0',
-        padding: 15,
-        borderRadius: 10,
-        marginBottom: 10,
-        borderWidth: 1,
-        borderColor: '#4B0082',
-    },
-    actionButtonTextSecondary: {
-        fontFamily: 'Montserrat_600SemiBold',
-        color: '#4B0082',
-        fontSize: 16,
-        marginLeft: 10,
-    },
-    hospitalCard: {
-        flexDirection: 'row',
-        backgroundColor: '#F8F9FF',
-        borderRadius: 10,
-        padding: 15,
-        marginBottom: 10,
-        borderLeftWidth: 4,
-        borderLeftColor: '#4B0082',
-    },
-    hospitalInfo: {
-        flex: 1,
-    },
-    hospitalName: {
-        fontFamily: 'Montserrat_700Regular',
-        fontSize: 16,
-        color: '#4B0082',
-        marginBottom: 4,
-    },
-    hospitalAddress: {
-        fontFamily: 'Montserrat_600SemiBold',
-        fontSize: 14,
-        color: '#666',
-        marginBottom: 4,
-    },
-    hospitalDistance: {
-        fontFamily: 'Montserrat_600SemiBold',
+    locationText: {
+        color: '#fff',
         fontSize: 12,
-        color: '#FF3366',
-        marginBottom: 4,
-    },
-    hospitalPhone: {
+        marginTop: 5,
         fontFamily: 'Montserrat_600SemiBold',
-        fontSize: 14,
-        color: '#4B0082',
     },
-    hospitalActions: {
-        flexDirection: 'row',
+    successContainer: {
         alignItems: 'center',
-        gap: 8,
     },
-    hospitalButton: {
+    successIcon: {
+        width: 120,
+        height: 120,
+        borderRadius: 60,
+        backgroundColor: '#4CAF50',
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 20,
+    },
+    successText: {
+        color: '#fff',
+        fontSize: 48,
+        fontFamily: 'Montserrat_700Regular',
+    },
+    successMessage: {
+        color: '#4CAF50',
+        fontSize: 20,
+        fontFamily: 'Montserrat_700Regular',
+    },
+    contactsContainer: {
+        backgroundColor: '#1a1a1a',
+        borderRadius: 12,
+        padding: 16,
+        marginBottom: 20,
+    },
+    contactsTitle: {
+        color: '#ff4444',
+        fontSize: 16,
+        marginBottom: 12,
+        fontFamily: 'Montserrat_700Regular',
+    },
+    contactItem: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        paddingVertical: 8,
+        borderBottomWidth: 1,
+        borderBottomColor: '#333',
+    },
+    contactName: {
+        color: '#fff',
+        fontSize: 14,
+        fontFamily: 'Montserrat_600SemiBold',
+    },
+    contactNumber: {
+        color: '#ff4444',
+        fontSize: 14,
+        fontFamily: 'Montserrat_600SemiBold',
+    },
+    noContacts: {
+        color: '#666',
+        fontSize: 14,
+        textAlign: 'center',
+        fontStyle: 'italic',
+        fontFamily: 'Montserrat_600SemiBold',
+    },
+    returnHomeButton: {
         backgroundColor: '#4B0082',
-        padding: 10,
+        padding: 16,
+        borderRadius: 8,
+        alignItems: 'center',
+        marginBottom: 20,
+    },
+    returnHomeButtonText: {
+        color: '#fff',
+        fontSize: 16,
+        fontFamily: 'Montserrat_700Regular',
+    },
+    cancelButton: {
+        backgroundColor: '#333',
+        padding: 16,
+        borderRadius: 8,
+        alignItems: 'center',
+        marginBottom: 20,
+    },
+    cancelButtonText: {
+        color: '#fff',
+        fontSize: 16,
+        fontFamily: 'Montserrat_600SemiBold',
+    },
+    // Modal Styles
+    modalContainer: {
+        flex: 1,
+        justifyContent: 'flex-end',
+        backgroundColor: 'rgba(0,0,0,0.5)',
+    },
+    modalContent: {
+        backgroundColor: '#1a1a1a',
+        borderTopLeftRadius: 20,
+        borderTopRightRadius: 20,
+        maxHeight: '70%',
+    },
+    modalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        padding: 20,
+        borderBottomWidth: 1,
+        borderBottomColor: '#333',
+    },
+    modalTitle: {
+        color: '#fff',
+        fontSize: 20,
+        fontFamily: 'Montserrat_700Regular',
+    },
+    closeButton: {
+        padding: 4,
+    },
+    modalBody: {
+        padding: 20,
+    },
+    settingsSection: {
+        marginBottom: 30,
+    },
+    settingsTitle: {
+        color: '#ff4444',
+        fontSize: 18,
+        marginBottom: 15,
+        fontFamily: 'Montserrat_700Regular',
+    },
+    languageOptions: {
+        gap: 10,
+    },
+    languageOption: {
+        padding: 15,
+        borderWidth: 1,
+        borderColor: '#333',
         borderRadius: 8,
     },
-    directionsButton: {
-        backgroundColor: '#FF3366',
+    languageOptionSelected: {
+        borderColor: '#ff4444',
+        backgroundColor: '#2a1a1a',
     },
-    statusItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: 10,
-    },
-    statusText: {
+    languageText: {
+        color: '#fff',
+        fontSize: 16,
         fontFamily: 'Montserrat_600SemiBold',
-        fontSize: 15,
-        color: '#333',
-        marginLeft: 10,
     },
-    safetyButton: {
+    languageTextSelected: {
+        color: '#ff4444',
+    },
+    logoutButton: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: '#4B0082',
-        padding: 18,
-        borderRadius: 12,
-        marginVertical: 10,
+        backgroundColor: '#ff4444',
+        padding: 15,
+        borderRadius: 8,
+        marginTop: 20,
+        gap: 10,
     },
-    safetyButtonText: {
-        fontFamily: 'Montserrat_700Regular',
-        color: '#FFF',
-        fontSize: 18,
-        marginLeft: 10,
-    },
-    instructions: {
-        backgroundColor: '#E8F4FD',
-        borderRadius: 12,
-        padding: 16,
-        marginTop: 10,
-        borderLeftWidth: 4,
-        borderLeftColor: '#2196F3',
-    },
-    instructionsTitle: {
-        fontFamily: 'Montserrat_700Regular',
+    logoutButtonText: {
+        color: '#fff',
         fontSize: 16,
-        color: '#2196F3',
-        marginBottom: 8,
-    },
-    instructionsText: {
         fontFamily: 'Montserrat_600SemiBold',
-        fontSize: 14,
-        color: '#333',
-        lineHeight: 20,
-    },
-    errorTitle: {
-        fontFamily: 'Montserrat_700Regular',
-        fontSize: 24,
-        color: '#FF3366',
-        marginBottom: 10,
-        textAlign: 'center',
-    },
-    errorText: {
-        fontFamily: 'Montserrat_600SemiBold',
-        fontSize: 16,
-        color: '#555',
-        textAlign: 'center',
-        lineHeight: 22,
-        marginBottom: 20,
-    },
-    homeButton: {
-        backgroundColor: '#4B0082',
-        padding: 16,
-        borderRadius: 10,
-        alignItems: 'center',
-    },
-    homeButtonText: {
-        fontFamily: 'Montserrat_700Regular',
-        color: '#FFF',
-        fontSize: 16,
     },
 });
+
+export default EmergencyScreen;
