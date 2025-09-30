@@ -7,7 +7,6 @@ import {
     Animated,
     Vibration,
     Alert,
-    Platform,
     BackHandler,
     Modal,
     ScrollView
@@ -22,12 +21,10 @@ import { API_BASE_URL } from '../utils/config';
 import { Ionicons } from '@expo/vector-icons';
 
 const EmergencyScreen = ({ navigation, route }) => {
-    const { uid, authToken, location: passedLocation, symptoms: passedSymptoms } = route.params || {};
-    
     const [isActive, setIsActive] = useState(false);
     const [emergencySent, setEmergencySent] = useState(false);
-    const [location, setLocation] = useState(passedLocation);
-    const [symptoms, setSymptoms] = useState(passedSymptoms || [0, 0, 0, 0, 0]);
+    const [location, setLocation] = useState(null);
+    const [symptoms, setSymptoms] = useState([0, 0, 0, 0, 0]);
     const [emergencyContacts, setEmergencyContacts] = useState([]);
     const [userProfile, setUserProfile] = useState(null);
     const [settingsVisible, setSettingsVisible] = useState(false);
@@ -52,7 +49,6 @@ const EmergencyScreen = ({ navigation, route }) => {
             gettingLocation: 'Getting location...',
             contacts: 'Emergency Contacts:',
             noContacts: 'No emergency contacts set up',
-            viewHistory: 'View Emergency History',
             cancel: 'CANCEL EMERGENCY',
             settings: 'Settings',
             language: 'Language',
@@ -65,88 +61,34 @@ const EmergencyScreen = ({ navigation, route }) => {
             contactsNotified: 'Contacts notified',
             hospitalsAlerted: 'Hospitals alerted',
             ambulanceServices: 'Ambulance services',
-            viewHistoryBtn: 'View History',
             ok: 'OK',
             returnHome: 'RETURN TO HOME'
-        },
-        hi: {
-            title: 'आपातकालीन SOS',
-            sentTitle: 'आपातकालीन अलर्ट भेज दिया गया',
-            helpOnWay: 'मदद रास्ते में है!',
-            emergencyIn: 'आपातकालीन सेवाएं सूचित की जाएंगी',
-            tapHold: 'आपातकाल के लिए टैप और होल्ड करें',
-            gettingLocation: 'लोकेशन प्राप्त कर रहे हैं...',
-            contacts: 'आपातकालीन संपर्क:',
-            noContacts: 'कोई आपातकालीन संपर्क सेट नहीं है',
-            viewHistory: 'आपातकालीन इतिहास देखें',
-            cancel: 'आपातकाल रद्द करें',
-            settings: 'सेटिंग्स',
-            language: 'भाषा',
-            logout: 'लॉगआउट',
-            cancelEmergency: 'आपातकाल रद्द करें?',
-            cancelConfirm: 'क्या आप वाकई आपातकालीन अलर्ट रद्द करना चाहते हैं?',
-            yes: 'हाँ',
-            no: 'नहीं',
-            alertSent: 'आपातकालीन अलर्ट भेज दिया गया!',
-            contactsNotified: 'संपर्क सूचित',
-            hospitalsAlerted: 'अस्पताल सतर्क',
-            ambulanceServices: 'एम्बुलेंस सेवाएं',
-            viewHistoryBtn: 'इतिहास देखें',
-            ok: 'ठीक है',
-            returnHome: 'होम पर वापस जाएं'
-        },
-        es: {
-            title: 'SOS DE EMERGENCIA',
-            sentTitle: 'ALERTA DE EMERGENCIA ENVIADA',
-            helpOnWay: '¡La ayuda está en camino!',
-            emergencyIn: 'Los servicios de emergencia serán notificados en',
-            tapHold: 'Toca y mantén para emergencia',
-            gettingLocation: 'Obteniendo ubicación...',
-            contacts: 'Contactos de emergencia:',
-            noContacts: 'No hay contactos de emergencia configurados',
-            viewHistory: 'Ver Historial de Emergencias',
-            cancel: 'CANCELAR EMERGENCIA',
-            settings: 'Configuración',
-            language: 'Idioma',
-            logout: 'Cerrar sesión',
-            cancelEmergency: '¿Cancelar emergencia?',
-            cancelConfirm: '¿Estás seguro de que quieres cancelar la alerta de emergencia?',
-            yes: 'Sí',
-            no: 'No',
-            alertSent: '¡Alerta de emergencia enviada!',
-            contactsNotified: 'Contactos notificados',
-            hospitalsAlerted: 'Hospitales alertados',
-            ambulanceServices: 'Servicios de ambulancia',
-            viewHistoryBtn: 'Ver Historial',
-            ok: 'OK',
-            returnHome: 'VOLVER AL INICIO'
         }
     };
 
     const t = translations[language];
 
-    // Get user location, profile, and contacts on component mount
+    // Initialize emergency data when component mounts
     useEffect(() => {
-        if (user || uid) {
-            initializeEmergencyData();
-        }
-    }, [user, uid]);
+        console.log('EmergencyScreen mounted - Initializing emergency data...');
+        initializeEmergencyData();
+    }, []);
 
     const initializeEmergencyData = async () => {
         try {
-            // If location wasn't passed, get it now
-            if (!location) {
-                let { status } = await Location.requestForegroundPermissionsAsync();
-                if (status !== 'granted') {
-                    Alert.alert('Location Permission Required', 'Please enable location services for emergency features.');
-                    return;
-                }
-
-                let currentLocation = await Location.getCurrentPositionAsync({});
-                setLocation(currentLocation.coords);
+            console.log('Requesting location permission...');
+            let { status } = await Location.requestForegroundPermissionsAsync();
+            if (status !== 'granted') {
+                Alert.alert('Location Permission Required', 'Please enable location services for emergency features.');
+                return;
             }
 
-            // Load user profile and contacts from Firestore
+            console.log('Getting current location...');
+            let currentLocation = await Location.getCurrentPositionAsync({});
+            setLocation(currentLocation.coords);
+            console.log('Location obtained:', currentLocation.coords);
+
+            // Load user data
             await loadUserData();
 
         } catch (error) {
@@ -156,18 +98,17 @@ const EmergencyScreen = ({ navigation, route }) => {
     };
 
     const loadUserData = async () => {
-        const currentUid = user?.uid || uid;
-        if (!currentUid) return;
+        if (!user?.uid) return;
 
         try {
             // Load user profile
-            const userDoc = await getDoc(doc(db, 'users', currentUid));
+            const userDoc = await getDoc(doc(db, 'users', user.uid));
             if (userDoc.exists()) {
                 setUserProfile(userDoc.data());
             }
 
             // Load emergency contacts
-            const contactsSnapshot = await getDocs(collection(db, 'users', currentUid, 'contacts'));
+            const contactsSnapshot = await getDocs(collection(db, 'users', user.uid, 'contacts'));
             const contacts = contactsSnapshot.docs.map(doc => ({
                 id: doc.id,
                 ...doc.data()
@@ -184,58 +125,19 @@ const EmergencyScreen = ({ navigation, route }) => {
         }
     };
 
-    // Language change handler
-    const handleLanguageChange = (newLanguage) => {
-        setLanguage(newLanguage);
-        setSettingsVisible(false);
-        Alert.alert('Language Changed', `Language set to ${getLanguageName(newLanguage)}`);
-    };
-
-    const getLanguageName = (code) => {
-        const languages = {
-            'en': 'English',
-            'hi': 'Hindi',
-            'es': 'Spanish'
-        };
-        return languages[code] || code;
-    };
-
-    // Logout handler
-    const handleLogout = async () => {
-        Alert.alert(
-            t.logout,
-            'Are you sure you want to logout?',
-            [
-                { text: t.no, style: 'cancel' },
-                {
-                    text: t.yes,
-                    onPress: async () => {
-                        try {
-                            if (logout) await logout();
-                            await signOut(auth);
-                            navigation.reset({
-                                index: 0,
-                                routes: [{ name: 'Login' }],
-                            });
-                        } catch (error) {
-                            console.error('Logout error:', error);
-                            Alert.alert('Error', 'Failed to logout');
-                        }
-                    }
-                }
-            ]
-        );
-    };
-
     // Return to home screen
     const returnToHome = () => {
-        navigation.navigate('HomeScreen');
+        navigation.navigate('Home');
     };
 
-    // Immediate SOS activation with Firestore integration
+    // Immediate SOS activation
     const activateSOS = () => {
-        if (isActive || !location) return;
+        if (isActive || !location) {
+            console.log('SOS activation blocked - Active:', isActive, 'Location:', location);
+            return;
+        }
 
+        console.log('SOS Activated! Starting countdown...');
         setIsActive(true);
         setEmergencySent(false);
         setCountdown(5);
@@ -277,15 +179,13 @@ const EmergencyScreen = ({ navigation, route }) => {
         }
 
         try {
-            // Send to your backend API
+            console.log('Emergency triggered - sending alerts...');
             await sendEmergencyToBackend();
-
-            // Also log to Firestore directly
             await logEmergencyToFirestore();
 
         } catch (error) {
             console.error('Error during emergency trigger:', error);
-            // Still show success to user
+            // Still show success to user even if backend fails
             handleEmergencySuccess({
                 contacts_notified: emergencyContacts.length,
                 hospitals_found: 3,
@@ -294,16 +194,17 @@ const EmergencyScreen = ({ navigation, route }) => {
         }
     };
 
-    // Send emergency data to your backend API
     const sendEmergencyToBackend = async () => {
         try {
-            const currentAuthToken = authToken || (await getAuth().currentUser?.getIdToken());
-            if (!currentAuthToken) {
-                throw new Error('No authentication token available');
+            const currentUser = getAuth().currentUser;
+            if (!currentUser) {
+                throw new Error('No user logged in');
             }
 
+            const currentAuthToken = await currentUser.getIdToken(true);
+            
             const emergencyData = {
-                uid: user?.uid || uid,
+                uid: user.uid,
                 location: {
                     lat: location.latitude,
                     lng: location.longitude
@@ -324,7 +225,7 @@ const EmergencyScreen = ({ navigation, route }) => {
                 const result = await response.json();
                 handleEmergencySuccess(result);
             } else {
-                throw new Error('Backend request failed');
+                throw new Error(`Server error: ${response.status}`);
             }
 
         } catch (error) {
@@ -333,14 +234,12 @@ const EmergencyScreen = ({ navigation, route }) => {
         }
     };
 
-    // Log emergency directly to Firestore
     const logEmergencyToFirestore = async () => {
-        const currentUid = user?.uid || uid;
-        if (!currentUid) return;
+        if (!user?.uid) return;
 
         try {
             const emergencyData = {
-                uid: currentUid,
+                uid: user.uid,
                 timestamp: new Date(),
                 location: {
                     lat: location.latitude,
@@ -352,7 +251,7 @@ const EmergencyScreen = ({ navigation, route }) => {
                 status: 'triggered'
             };
 
-            await addDoc(collection(db, 'users', currentUid, 'emergencies'), emergencyData);
+            await addDoc(collection(db, 'users', user.uid, 'emergencies'), emergencyData);
             console.log('Emergency logged to Firestore');
 
         } catch (error) {
@@ -361,6 +260,7 @@ const EmergencyScreen = ({ navigation, route }) => {
     };
 
     const handleEmergencySuccess = (result) => {
+        console.log('Emergency success - showing success screen');
         setEmergencySent(true);
         setIsActive(false);
 
@@ -374,35 +274,27 @@ const EmergencyScreen = ({ navigation, route }) => {
             useNativeDriver: true,
         }).start();
 
-        // Show detailed success message
         Alert.alert(
             t.alertSent,
             `${t.contactsNotified}: ${result.contacts_notified || emergencyContacts.length}\n${t.hospitalsAlerted}: ${result.hospitals_found || 3}\n${t.ambulanceServices}: ${result.ambulance_services || 2}`,
-            [
-                {
-                    text: t.viewHistoryBtn,
-                    onPress: () => navigation.navigate('EmergencyHistory')
-                },
-                { text: t.ok }
-            ]
+            [{ text: t.ok }]
         );
     };
 
     const cancelEmergency = () => {
+        console.log('Emergency cancelled');
         if (countdownRef.current) {
             clearInterval(countdownRef.current);
         }
         setIsActive(false);
         setEmergencySent(false);
 
-        // Fix animation stopping
         pulseAnim.setValue(1);
         Animated.timing(pulseAnim).stop();
-
         Vibration.cancel();
     };
 
-    // Handle back button press during active emergency
+    // Handle back button press
     useFocusEffect(
         React.useCallback(() => {
             const onBackPress = () => {
@@ -421,17 +313,11 @@ const EmergencyScreen = ({ navigation, route }) => {
             };
 
             const backHandler = BackHandler.addEventListener('hardwareBackPress', onBackPress);
-
-            return () => {
-                backHandler.remove();
-                if (countdownRef.current) {
-                    clearInterval(countdownRef.current);
-                }
-            };
+            return () => backHandler.remove();
         }, [isActive, language])
     );
 
-    // Reset animation when component unmounts
+    // Cleanup on unmount
     useEffect(() => {
         return () => {
             if (countdownRef.current) {
@@ -441,83 +327,22 @@ const EmergencyScreen = ({ navigation, route }) => {
         };
     }, []);
 
-    // Settings Modal
-    const SettingsModal = () => (
-        <Modal
-            animationType="slide"
-            transparent={true}
-            visible={settingsVisible}
-            onRequestClose={() => setSettingsVisible(false)}
-        >
-            <View style={styles.modalContainer}>
-                <View style={styles.modalContent}>
-                    <View style={styles.modalHeader}>
-                        <Text style={styles.modalTitle}>{t.settings}</Text>
-                        <TouchableOpacity
-                            onPress={() => setSettingsVisible(false)}
-                            style={styles.closeButton}
-                        >
-                            <Ionicons name="close" size={24} color="#fff" />
-                        </TouchableOpacity>
-                    </View>
-
-                    <ScrollView style={styles.modalBody}>
-                        {/* Language Selection */}
-                        <View style={styles.settingsSection}>
-                            <Text style={styles.settingsTitle}>{t.language}</Text>
-                            <View style={styles.languageOptions}>
-                                <TouchableOpacity
-                                    style={[styles.languageOption, language === 'en' && styles.languageOptionSelected]}
-                                    onPress={() => handleLanguageChange('en')}
-                                >
-                                    <Text style={[styles.languageText, language === 'en' && styles.languageTextSelected]}>
-                                        English
-                                    </Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={[styles.languageOption, language === 'hi' && styles.languageOptionSelected]}
-                                    onPress={() => handleLanguageChange('hi')}
-                                >
-                                    <Text style={[styles.languageText, language === 'hi' && styles.languageTextSelected]}>
-                                        हिन्दी
-                                    </Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    style={[styles.languageOption, language === 'es' && styles.languageOptionSelected]}
-                                    onPress={() => handleLanguageChange('es')}
-                                >
-                                    <Text style={[styles.languageText, language === 'es' && styles.languageTextSelected]}>
-                                        Español
-                                    </Text>
-                                </TouchableOpacity>
-                            </View>
-                        </View>
-
-                        {/* Logout Button */}
-                        <TouchableOpacity
-                            style={styles.logoutButton}
-                            onPress={handleLogout}
-                        >
-                            <Ionicons name="log-out-outline" size={20} color="#fff" />
-                            <Text style={styles.logoutButtonText}>{t.logout}</Text>
-                        </TouchableOpacity>
-                    </ScrollView>
-                </View>
-            </View>
-        </Modal>
-    );
-
     return (
         <View style={styles.container}>
-            {/* Header with Settings Button */}
+            {/* Header */}
             <View style={styles.header}>
-                <Text style={styles.headerTitle}>SwiftAid</Text>
-                <TouchableOpacity
-                    style={styles.settingsButton}
-                    onPress={() => setSettingsVisible(true)}
-                >
-                    <Ionicons name="settings-outline" size={24} color="#fff" />
-                </TouchableOpacity>
+                <View style={styles.headerLeft}>
+                    <TouchableOpacity
+                        style={styles.backButton}
+                        onPress={returnToHome}
+                    >
+                        <Ionicons name="arrow-back" size={24} color="#fff" />
+                    </TouchableOpacity>
+                </View>
+                
+                <Text style={styles.headerTitle}>SwiftAid Emergency</Text>
+                
+                <View style={styles.headerRight} />
             </View>
 
             {/* Status Header */}
@@ -558,7 +383,9 @@ const EmergencyScreen = ({ navigation, route }) => {
                         ]}>
                             <Text style={styles.sosText}>SOS</Text>
                             {isActive && (
-                                <Text style={styles.countdownText}>{countdown}</Text>
+                                <View style={styles.countdownContainer}>
+                                    <Text style={styles.countdownNumber}>{countdown}</Text>
+                                </View>
                             )}
                             {!location && (
                                 <Text style={styles.locationText}>{t.gettingLocation}</Text>
@@ -574,6 +401,12 @@ const EmergencyScreen = ({ navigation, route }) => {
                             <Text style={styles.successText}>✓</Text>
                         </View>
                         <Text style={styles.successMessage}>Alert Sent Successfully!</Text>
+                        <TouchableOpacity
+                            style={styles.returnHomeButton}
+                            onPress={returnToHome}
+                        >
+                            <Text style={styles.returnHomeButtonText}>{t.returnHome}</Text>
+                        </TouchableOpacity>
                     </Animated.View>
                 )}
             </View>
@@ -587,22 +420,9 @@ const EmergencyScreen = ({ navigation, route }) => {
                         <Text style={styles.contactNumber}>{contact.phone || contact.number}</Text>
                     </View>
                 ))}
-                {emergencyContacts.length === 0 && (
-                    <Text style={styles.noContacts}>{t.noContacts}</Text>
-                )}
             </View>
 
-            {/* Return to Home Button (shown after emergency is sent) */}
-            {emergencySent && (
-                <TouchableOpacity
-                    style={styles.returnHomeButton}
-                    onPress={returnToHome}
-                >
-                    <Text style={styles.returnHomeButtonText}>{t.returnHome}</Text>
-                </TouchableOpacity>
-            )}
-
-            {/* Cancel Button (only shown when active) */}
+            {/* Cancel Button */}
             {isActive && (
                 <TouchableOpacity
                     style={styles.cancelButton}
@@ -611,9 +431,6 @@ const EmergencyScreen = ({ navigation, route }) => {
                     <Text style={styles.cancelButtonText}>{t.cancel}</Text>
                 </TouchableOpacity>
             )}
-
-            {/* Settings Modal */}
-            <SettingsModal />
         </View>
     );
 };
@@ -631,13 +448,23 @@ const styles = StyleSheet.create({
         marginTop: 40,
         marginBottom: 20,
     },
+    headerLeft: {
+        flex: 1,
+        alignItems: 'flex-start',
+    },
+    headerRight: {
+        flex: 1,
+        alignItems: 'flex-end',
+    },
+    backButton: {
+        padding: 8,
+    },
     headerTitle: {
         color: '#ff4444',
-        fontSize: 24,
-        fontFamily: 'Montserrat_700Regular',
-    },
-    settingsButton: {
-        padding: 8,
+        fontSize: 20,
+        fontWeight: '700',
+        textAlign: 'center',
+        flex: 2,
     },
     statusContainer: {
         alignItems: 'center',
@@ -646,7 +473,7 @@ const styles = StyleSheet.create({
     statusTitle: {
         color: '#ff4444',
         fontSize: 24,
-        fontFamily: 'Montserrat_700Regular',
+        fontWeight: '700',
         marginBottom: 8,
         textAlign: 'center',
     },
@@ -655,7 +482,7 @@ const styles = StyleSheet.create({
         fontSize: 16,
         textAlign: 'center',
         opacity: 0.8,
-        fontFamily: 'Montserrat_600SemiBold',
+        fontWeight: '600',
     },
     buttonContainer: {
         flex: 1,
@@ -695,19 +522,22 @@ const styles = StyleSheet.create({
         color: '#fff',
         fontSize: 42,
         letterSpacing: 4,
-        fontFamily: 'Montserrat_700Regular',
+        fontWeight: '700',
     },
-    countdownText: {
+    countdownContainer: {
+        position: 'absolute',
+        bottom: 20,
+    },
+    countdownNumber: {
         color: '#fff',
-        fontSize: 24,
-        marginTop: 10,
-        fontFamily: 'Montserrat_600SemiBold',
+        fontSize: 28,
+        fontWeight: '700',
     },
     locationText: {
         color: '#fff',
         fontSize: 12,
         marginTop: 5,
-        fontFamily: 'Montserrat_600SemiBold',
+        fontWeight: '600',
     },
     successContainer: {
         alignItems: 'center',
@@ -724,12 +554,13 @@ const styles = StyleSheet.create({
     successText: {
         color: '#fff',
         fontSize: 48,
-        fontFamily: 'Montserrat_700Regular',
+        fontWeight: '700',
     },
     successMessage: {
         color: '#4CAF50',
         fontSize: 20,
-        fontFamily: 'Montserrat_700Regular',
+        fontWeight: '700',
+        marginBottom: 20,
     },
     contactsContainer: {
         backgroundColor: '#1a1a1a',
@@ -741,7 +572,7 @@ const styles = StyleSheet.create({
         color: '#ff4444',
         fontSize: 16,
         marginBottom: 12,
-        fontFamily: 'Montserrat_700Regular',
+        fontWeight: '700',
     },
     contactItem: {
         flexDirection: 'row',
@@ -753,31 +584,24 @@ const styles = StyleSheet.create({
     contactName: {
         color: '#fff',
         fontSize: 14,
-        fontFamily: 'Montserrat_600SemiBold',
+        fontWeight: '600',
     },
     contactNumber: {
         color: '#ff4444',
         fontSize: 14,
-        fontFamily: 'Montserrat_600SemiBold',
-    },
-    noContacts: {
-        color: '#666',
-        fontSize: 14,
-        textAlign: 'center',
-        fontStyle: 'italic',
-        fontFamily: 'Montserrat_600SemiBold',
+        fontWeight: '600',
     },
     returnHomeButton: {
         backgroundColor: '#4B0082',
         padding: 16,
         borderRadius: 8,
         alignItems: 'center',
-        marginBottom: 20,
+        marginTop: 10,
     },
     returnHomeButtonText: {
         color: '#fff',
         fontSize: 16,
-        fontFamily: 'Montserrat_700Regular',
+        fontWeight: '700',
     },
     cancelButton: {
         backgroundColor: '#333',
@@ -789,83 +613,7 @@ const styles = StyleSheet.create({
     cancelButtonText: {
         color: '#fff',
         fontSize: 16,
-        fontFamily: 'Montserrat_600SemiBold',
-    },
-    // Modal Styles
-    modalContainer: {
-        flex: 1,
-        justifyContent: 'flex-end',
-        backgroundColor: 'rgba(0,0,0,0.5)',
-    },
-    modalContent: {
-        backgroundColor: '#1a1a1a',
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
-        maxHeight: '70%',
-    },
-    modalHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        padding: 20,
-        borderBottomWidth: 1,
-        borderBottomColor: '#333',
-    },
-    modalTitle: {
-        color: '#fff',
-        fontSize: 20,
-        fontFamily: 'Montserrat_700Regular',
-    },
-    closeButton: {
-        padding: 4,
-    },
-    modalBody: {
-        padding: 20,
-    },
-    settingsSection: {
-        marginBottom: 30,
-    },
-    settingsTitle: {
-        color: '#ff4444',
-        fontSize: 18,
-        marginBottom: 15,
-        fontFamily: 'Montserrat_700Regular',
-    },
-    languageOptions: {
-        gap: 10,
-    },
-    languageOption: {
-        padding: 15,
-        borderWidth: 1,
-        borderColor: '#333',
-        borderRadius: 8,
-    },
-    languageOptionSelected: {
-        borderColor: '#ff4444',
-        backgroundColor: '#2a1a1a',
-    },
-    languageText: {
-        color: '#fff',
-        fontSize: 16,
-        fontFamily: 'Montserrat_600SemiBold',
-    },
-    languageTextSelected: {
-        color: '#ff4444',
-    },
-    logoutButton: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        backgroundColor: '#ff4444',
-        padding: 15,
-        borderRadius: 8,
-        marginTop: 20,
-        gap: 10,
-    },
-    logoutButtonText: {
-        color: '#fff',
-        fontSize: 16,
-        fontFamily: 'Montserrat_600SemiBold',
+        fontWeight: '600',
     },
 });
 

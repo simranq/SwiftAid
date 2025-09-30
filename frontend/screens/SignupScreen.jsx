@@ -63,7 +63,7 @@ export default function SignupScreen() {
         createdAt: new Date().toISOString(),
       });
       setLoading(false);
-      navigation.replace("PatientData");
+      navigation.navigate("PatientData");
     } catch (error) {
       setLoading(false);
       showAlert("Signup Failed", error.message || "Something went wrong. Please try again.");

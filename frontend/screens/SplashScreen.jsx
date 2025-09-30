@@ -4,20 +4,8 @@ import { useAuth } from "../utils/authContext";
 
 export default function SplashScreen({ navigation }) {
   const { user, loading } = useAuth();
-  useEffect(() => {
-    if (!loading) {
-      // Check if user is authenticated
-      if (user) {
-        // User is signed in, navigate to main app
-        navigation.replace('MainTabs');
-      } else {
-        // User is not signed in, navigate to login
-        navigation.replace('Login');
-      }
-    }
-  }, [user, loading, navigation]);
-
   const scaleAnim = useRef(new Animated.Value(0)).current;
+  
   useEffect(() => {    
     Animated.timing(scaleAnim, {
       toValue: 1,
@@ -25,13 +13,21 @@ export default function SplashScreen({ navigation }) {
       useNativeDriver: true,
     }).start();
 
-    // After the animation, navigate to the Login screen after a delay.
+    // After the animation, navigate based on auth state
     const timer = setTimeout(() => {
-      navigation.navigate("Signup");
+      if (!loading) {
+        if (user) {
+          // User is signed in, navigate to Home
+          navigation.replace('Home');
+        } else {
+          // User is not signed in, navigate to Signup
+          navigation.replace('Signup');
+        }
+      }
     }, 3000);
 
     return () => clearTimeout(timer);
-  }, []);
+  }, [loading, user, navigation]);
 
   return (
     <View style={styles.container}>

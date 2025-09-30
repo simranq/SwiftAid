@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
     headerTitle: {
         color: '#4B0082',
         fontSize: 20,
-        fontFamily: 'Montserrat_700Regular',
+        fontFamily: 'Montserrat_400Regular',
         flex: 1,
     },
     headerRight: {
@@ -443,7 +443,7 @@ const styles = StyleSheet.create({
     permissionTitle: {
         color: '#fff',
         fontSize: 16,
-        fontFamily: 'Montserrat_700Regular',
+        fontFamily: 'Montserrat_400Regular',
         marginBottom: 2,
     },
     permissionSubtitle: {
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
     sectionTitle: {
         color: '#4B0082',
         fontSize: 16,
-        fontFamily: 'Montserrat_700Regular',
+        fontFamily: 'Montserrat_400Regular',
         marginBottom: 12,
         marginLeft: 5,
     },

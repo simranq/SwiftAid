@@ -194,6 +194,47 @@ export default function HomeScreen() {
       setLoading(false);
     }
   };
+  const saveProfile = async () => {
+    if (!uid || !authToken) {
+      setShowModal({ visible: true, title: 'Error', message: 'User not authenticated.' });
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/profile`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${authToken}`
+        },
+        body: JSON.stringify({
+          uid: uid,
+          ...profile
+        }),
+      });
+
+      const result = await response.json();
+      if (response.ok) {
+        setShowModal({
+          visible: true,
+          title: 'Success',
+          message: result.message || 'Profile saved successfully!'
+        });
+      } else {
+        throw new Error(result.detail || `HTTP ${response.status}`);
+      }
+    } catch (error) {
+      console.error("Save profile error:", error);
+      setShowModal({
+        visible: true,
+        title: 'Error',
+        message: 'Failed to save profile. Please check your connection.'
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const predictSeverity = async () => {
     if (!uid || !authToken) {
@@ -511,7 +552,7 @@ export default function HomeScreen() {
 
       <TouchableOpacity
         style={styles.settingsButton}
-        onPress={() => navigation.navigate('SettingsScreen')}
+        onPress={() => navigation.navigate('Settings')}
       >
         <MaterialIcons name="settings" size={24} color="#4B0082" />
         <Text style={styles.settingsButtonText}>Open Settings Screen</Text>
@@ -598,6 +639,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8F9FF',
+    marginTop: 45,
   },
   loadingContainer: {
     flex: 1,
@@ -663,12 +705,14 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 20,
     marginBottom: 20,
+    marginTop: 20
   },
   sectionHeader: {
     fontSize: 22,
     fontWeight: 'bold',
     color: '#4B0082',
     marginBottom: 15,
+    marginTop: 15,
     textAlign: 'center',
     fontFamily: 'Montserrat_600SemiBold',
   },
@@ -677,7 +721,7 @@ const styles = StyleSheet.create({
     color: '#666',
     marginBottom: 20,
     textAlign: 'center',
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_400Regular',
   },
   symptomRow: {
     flexDirection: 'row',
@@ -739,7 +783,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#4B0082',
     marginBottom: 8,
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_400Regular',
   },
   reportText: {
     fontSize: 14,
@@ -784,37 +828,51 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     fontFamily: 'Montserrat_600SemiBold',
   },
+  contentContainer: {
+    padding: 16,
+    backgroundColor: '#f8f9fa',
+  },
+  sectionHeader: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#4B0082',
+    marginBottom: 20,
+    fontFamily: 'Montserrat_600SemiBold',
+    textAlign: 'left',
+  },
   nearbyItem: {
     backgroundColor: '#fff',
-    borderRadius: 15,
+    borderRadius: 16,
     padding: 18,
     marginBottom: 12,
     width: '100%',
     borderWidth: 1,
-    borderColor: '#eee',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-
-  },
-  hospitalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
+    borderColor: '#e8e8e8',
+    // Shadow for depth
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    elevation: 3,
+    // Better touch target
+    minHeight: 80,
   },
   nearbyTitle: {
     fontSize: 17,
-    fontWeight: 'bold',
+    fontWeight: '600',
     color: '#4B0082',
-    marginLeft: 10,
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_600SemiBold',
+    lineHeight: 22,
+    marginBottom: 6,
   },
   nearbySubtitle: {
     fontSize: 14,
     color: '#666',
-    marginLeft: 10,
-    marginTop: 2,
-    fontFamily: 'Montserrat_600SemiBold',
+    fontFamily: 'Montserrat_400Regular',
+    lineHeight: 18,
   },
   statusBadge: {
     paddingHorizontal: 12,
@@ -830,7 +888,7 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 12,
     fontWeight: 'bold',
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_400Regular',
   },
   loader: {
     marginVertical: 30,
@@ -900,7 +958,7 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 18,
     fontWeight: 'bold',
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_400Regular',
   },
   contactItem: {
     flexDirection: 'row',
@@ -936,7 +994,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: '#4B0082',
     marginBottom: 15,
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_400Regular',
   },
   addButton: {
     backgroundColor: '#4B0082',
@@ -949,7 +1007,19 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_400Regular',
+  },
+  settingsButton: { 
+    marginTop: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  settingsButtonText: {
+    color: '#4B0082',
+    fontSize: 18,
+    fontWeight: 'bold',
+    fontFamily: 'Montserrat_400Regular',
+    marginLeft: 20,
   },
   logoutButton: {
     flexDirection: 'row',
@@ -960,13 +1030,14 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     width: '100%',
     marginTop: 20,
+    fontFamily: 'Montserrat_400Regular',
   },
   logoutButtonText: {
     color: '#fff',
     fontSize: 18,
     fontWeight: 'bold',
     marginLeft: 10,
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_400Regular',
   },
   bottomNav: {
     flexDirection: 'row',
@@ -1015,7 +1086,7 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 10,
     color: '#4B0082',
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_400Regular',
     textAlign: 'center',
   },
   modalMessage: {
@@ -1038,6 +1109,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     textAlign: 'center',
-    fontFamily: 'Montserrat_700Regular',
+    fontFamily: 'Montserrat_400Regular',
   },
 });

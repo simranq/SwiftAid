@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
     headerTitle: {
         color: '#4B0082',
         fontSize: 20,
-        fontFamily: 'Montserrat_700Regular',
+        fontFamily: 'Montserrat_400Regular',
         flex: 1,
     },
     headerRight: {
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
     sectionTitle: {
         color: '#4B0082',
         fontSize: 16,
-        fontFamily: 'Montserrat_700Regular',
+        fontFamily: 'Montserrat_400Regular',
         marginBottom: 12,
         marginLeft: 5,
     },
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     logoutButtonText: {
         color: '#fff',
         fontSize: 16,
-        fontFamily: 'Montserrat_700Regular',
+        fontFamily: 'Montserrat_400Regular',
         marginLeft: 8,
     },
     versionContainer: {
@@ -374,7 +374,7 @@ const styles = StyleSheet.create({
     modalTitle: {
         color: '#4B0082',
         fontSize: 18,
-        fontFamily: 'Montserrat_700Regular',
+        fontFamily: 'Montserrat_400Regular',
         textAlign: 'center',
         padding: 25,
         borderBottomWidth: 1,
@@ -412,7 +412,7 @@ const styles = StyleSheet.create({
     modalCloseText: {
         color: '#4B0082',
         fontSize: 16,
-        fontFamily: 'Montserrat_700Regular',
+        fontFamily: 'Montserrat_400Regular',
     },
 });
 

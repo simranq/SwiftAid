@@ -8,6 +8,7 @@ import {
   Alert,
   ScrollView,
   ActivityIndicator,
+  SafeAreaView,
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { getAuth } from "firebase/auth";
@@ -17,6 +18,7 @@ import {
   useFonts,
   Montserrat_400Regular,
   Montserrat_600SemiBold,
+  Montserrat_700Bold,
 } from "@expo-google-fonts/montserrat";
 
 const diseasesList = [
@@ -36,11 +38,11 @@ export default function PatientData() {
   const [fontsLoaded] = useFonts({
     Montserrat_400Regular,
     Montserrat_600SemiBold,
+    Montserrat_700Bold,
   });
 
   useEffect(() => {
     const auth = getAuth();
-
     const db = getFirestore();
     const user = auth.currentUser;
     if (!user) return;
@@ -96,8 +98,8 @@ export default function PatientData() {
       setLoading(false);
       setSuccessMsg("Your health info has been saved!");
       setTimeout(() => {
-        navigation.navigate("HomeScreen");
-      }, 1200);
+        navigation.navigate("Home");
+      }, 1500);
     } catch (err) {
       setLoading(false);
       Alert.alert(
@@ -116,158 +118,228 @@ export default function PatientData() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.scrollContainer}>
-      <View style={styles.container}>
-        <View style={styles.iconRow}>
-          <MaterialIcons name="person" size={28} color="#6724d3" />
-          <Text style={styles.greeting}>Welcome!</Text>
-        </View>
-        <Text style={styles.title}>
-          Let us know about any health conditions you have.
-        </Text>
-        <Text style={styles.subtitle}>
-          This helps us respond quickly in case of an emergency.
-        </Text>
-        <View style={styles.diseaseList}>
-          {diseasesList.map((disease) => (
-            <View key={disease} style={styles.row}>
-              <Text style={styles.label}>{disease}</Text>
+    <SafeAreaView style={styles.safeArea}>
+      {/* Fixed Header */}
+      <View style={styles.header}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={() => navigation.goBack()}
+        >
+          <MaterialIcons name="arrow-back" size={24} color="#4B0082" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Patient Data</Text>
+        <View style={styles.headerRight} />
+      </View>
+
+      {/* Scrollable Content */}
+      <ScrollView 
+        style={styles.scrollView}
+        contentContainerStyle={styles.scrollContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.container}>
+          <View style={styles.iconRow}>
+            <MaterialIcons name="person" size={28} color="#6724d3" />
+            <Text style={styles.greeting}>Welcome!</Text>
+          </View>
+          
+          <Text style={styles.title}>
+            Let us know about any health conditions you have.
+          </Text>
+          
+          <Text style={styles.subtitle}>
+            This helps us respond quickly in case of an emergency.
+          </Text>
+
+          <View style={styles.diseaseList}>
+            {diseasesList.map((disease) => (
+              <View key={disease} style={styles.row}>
+                <Text style={styles.label}>{disease}</Text>
+                <Switch
+                  value={!!selected[disease]}
+                  onValueChange={() => handleToggle(disease)}
+                  trackColor={{ false: "#767577", true: "#b291ff" }}
+                  thumbColor={selected[disease] ? "#6724d3" : "#f4f3f4"}
+                  ios_backgroundColor="#3e3e3e"
+                />
+              </View>
+            ))}
+            
+            <View style={styles.row}>
+              <Text style={styles.label}>None</Text>
               <Switch
-                value={!!selected[disease]}
-                onValueChange={() => handleToggle(disease)}
-                trackColor={{ false: "#ccc", true: "#b291ff" }}
-                thumbColor={selected[disease] ? "#6724d3" : "#f4f3f4"}
+                value={Object.keys(selected).length === 0}
+                onValueChange={handleNoneToggle}
+                trackColor={{ false: "#767577", true: "#b291ff" }}
+                thumbColor={
+                  Object.keys(selected).length === 0 ? "#6724d3" : "#f4f3f4"
+                }
+                ios_backgroundColor="#3e3e3e"
               />
             </View>
-          ))}
-          <View style={styles.row}>
-            <Text style={styles.label}>None</Text>
-            <Switch
-              value={Object.keys(selected).length === 0}
-              onValueChange={handleNoneToggle}
-              trackColor={{ false: "#ccc", true: "#b291ff" }}
-              thumbColor={
-                Object.keys(selected).length === 0 ? "#6724d3" : "#f4f3f4"
-              }
-            />
           </View>
+
+          {successMsg ? (
+            <View style={styles.successRow}>
+              <MaterialIcons name="check-circle" size={22} color="#388e3c" />
+              <Text style={styles.success}>{successMsg}</Text>
+            </View>
+          ) : null}
+
+          <TouchableOpacity
+            style={[styles.button, loading && styles.buttonDisabled]}
+            onPress={handleSubmit}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Save & Continue</Text>
+            )}
+          </TouchableOpacity>
         </View>
-        {successMsg ? (
-          <View style={styles.successRow}>
-            <MaterialIcons name="check-circle" size={22} color="#388e3c" />
-            <Text style={styles.success}>{successMsg}</Text>
-          </View>
-        ) : null}
-        <TouchableOpacity
-          style={styles.button}
-          onPress={handleSubmit}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Save & Continue</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollContainer: {
-    flexGrow: 1,
-    justifyContent: "center",
+  safeArea: {
+    flex: 1,
     backgroundColor: "#f3f0fa",
   },
-  container: {
-    padding: 24,
-    margin: 20,
-    borderRadius: 16,
-    backgroundColor: "rgba(255,255,255,0.95)",
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e0e0e0',
+    // For iOS shadow
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    // For Android shadow
     elevation: 3,
+  },
+  backButton: {
+    padding: 5,
+  },
+  headerTitle: {
+    color: '#4B0082',
+    fontSize: 18,
+    fontFamily: 'Montserrat_600SemiBold',
+    textAlign: 'center',
+    flex: 1,
+  },
+  headerRight: {
+    width: 34, // Same as back button for balance
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContainer: {
+    flexGrow: 1,
+    paddingVertical: 20,
+  },
+  container: {
+    marginHorizontal: 20,
+    padding: 20,
+    borderRadius: 16,
+    backgroundColor: "#fff",
+    // Shadow
     shadowColor: "#6724d3",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.1,
     shadowRadius: 8,
+    elevation: 3,
   },
   iconRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 8,
+    marginBottom: 16,
   },
   greeting: {
     fontFamily: "Montserrat_600SemiBold",
     fontSize: 20,
     color: "#6724d3",
-    textAlign: "center",
     marginLeft: 8,
   },
   title: {
     fontFamily: "Montserrat_600SemiBold",
-    fontSize: 22,
-    fontWeight: "bold",
-    marginBottom: 8,
+    fontSize: 18,
     textAlign: "center",
-    padding: 10,
-    backgroundColor: "#6724d3",
-    color: "#fff",
-    borderRadius: 8,
+    marginBottom: 12,
+    color: "#333",
+    lineHeight: 24,
   },
   subtitle: {
     fontFamily: "Montserrat_400Regular",
-    fontSize: 15,
-    color: "#444",
+    fontSize: 14,
+    color: "#666",
     textAlign: "center",
-    marginBottom: 18,
+    marginBottom: 24,
+    lineHeight: 20,
   },
   diseaseList: {
-    marginBottom: 16,
+    marginBottom: 20,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 16,
-    backgroundColor: "#ede7f6",
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    elevation: 1,
+    backgroundColor: "#f8f5ff",
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: "#e8e0ff",
   },
   label: {
     fontFamily: "Montserrat_400Regular",
-    fontSize: 17,
+    fontSize: 16,
     color: "#6724d3",
   },
   button: {
     backgroundColor: "#6724d3",
     padding: 16,
-    borderRadius: 8,
+    borderRadius: 12,
     alignItems: "center",
-    marginTop: 24,
-    width: "60%",
-    alignSelf: "center",
-    elevation: 2,
+    marginTop: 16,
+    shadowColor: "#6724d3",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  buttonDisabled: {
+    backgroundColor: "#b291ff",
   },
   buttonText: {
     color: "#fff",
-    fontSize: 18,
-    fontWeight: "bold",
+    fontSize: 16,
     fontFamily: "Montserrat_600SemiBold",
   },
   successRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    marginVertical: 8,
+    marginVertical: 12,
+    padding: 12,
+    backgroundColor: "#e8f5e8",
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: "#388e3c",
   },
   success: {
     color: "#388e3c",
     fontFamily: "Montserrat_600SemiBold",
-    fontSize: 16,
-    textAlign: "center",
-    marginLeft: 6,
+    fontSize: 14,
+    marginLeft: 8,
   },
 });
