@@ -148,8 +148,8 @@ class SOSRequest(BaseModel):
 
 class ProfileUpdate(BaseModel):
     name: str = ""
-    phone: str = ""
-    medical_history: str = ""
+    email: str = ""
+    diseases: List[str] = []
     fcm_token: str = ""
 
 class Contact(BaseModel):
@@ -372,10 +372,8 @@ async def create_demo_token():
         raise HTTPException(status_code=500, detail="Failed to create demo token")
 
 @app.post("/sos")
-async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
-    """Trigger emergency alert with graceful degradation"""
-    try:
-        # Get nearby services with error handling
+async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):    
+    try:        
         try:
             hospitals = get_nearby_hospitals(request.location.lat, request.location.lng)
         except Exception as e:
@@ -387,8 +385,7 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
         except Exception as e:
             logger.error(f"Ambulance fetch failed: {e}")
             ambulance_services = []
-
-        # User profile + contacts
+        
         user_profile, emergency_contacts, fcm_token = {}, [], None
         if db:
             try:
@@ -413,7 +410,7 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
         level = min(symptom_count, len(levels) - 1)
         severity = levels[level]
 
-        # Build emergency message
+        # Emergency message
         maps_link = f"https://maps.google.com/?q={request.location.lat},{request.location.lng}"
         message = (
             f"🚨 EMERGENCY ALERT - SwiftAid 🚨\n"
@@ -423,7 +420,7 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
             f"Action: {severity['actions']}\n"
         )
 
-        # Send SMS with error handling
+        # SMS logic 
         sms_sent = 0
         if twilio_client:
             for recipient in emergency_contacts + ambulance_services:
@@ -441,23 +438,28 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
                 except Exception as e:
                     logger.error(f"❌ SMS failed for {phone}: {e}")
 
-        # Store emergency data
+        # Store emergency data according to preferred structure
         if db:
             try:
                 emergency_data = {
                     "uid": uid,
-                    "location": request.location.dict(),
+                    "location": {
+                        "lat": request.location.lat,
+                        "lng": request.location.lng
+                    },
                     "predicted_severity": severity['severity'],
+                    "recommended_actions": severity['actions'],
                     "sms_sent_count": sms_sent,
                     "hospitals_notified": [h["name"] for h in hospitals],
                     "symptoms": request.symptoms,
-                    "created_at": datetime.utcnow()
+                    "timestamp": datetime.utcnow()  # Using timestamp instead of created_at
                 }
-                db.collection("emergencies").add(emergency_data)
-                logger.info("✅ Emergency data stored in Firestore")
+                # Store in emergencies sub-collection under user
+                db.collection('users').document(uid).collection('emergencies').add(emergency_data)
+                logger.info("✅ Emergency data stored in Firestore with preferred structure")
             except Exception as e:
                 logger.error(f"❌ Failed to store emergency data: {e}")
-
+        
         # Send FCM notification
         if fcm_token:
             try:
@@ -483,11 +485,10 @@ async def trigger_sos(request: SOSRequest, uid: str = Depends(verify_token)):
 
     except Exception as e:
         logger.error(f"❌ SOS trigger failed: {e}")
-        # Graceful degradation - return basic response even on failure
         return {
             "success": False,
             "message": "Emergency system temporarily unavailable",
-            "fallback_advice": "Please call emergency services directly: 911",
+            "fallback_advice": "Please call emergency services directly: 108",
             "error": str(e)
         }
 
@@ -512,9 +513,13 @@ async def get_nearby_help(lat: float, lng: float, uid: str = Depends(verify_toke
 async def send_notification(notification: Notification, uid: str = Depends(verify_token)):
     """Create + send a notification"""
     try:
+        # Store notification in top-level notifications collection
         if db:
-            db.collection("notifications").add(notification.dict())
+            notification_data = notification.dict()
+            notification_data["timestamp"] = datetime.utcnow()
+            db.collection("notifications").add(notification_data)
 
+        # Send FCM notification to user
         if db:
             profile_doc = db.collection("users").document(uid).get()
             if profile_doc.exists:
@@ -549,13 +554,23 @@ async def get_nearby_notifications(lat: float, lng: float, radius_km: float = 5.
 
 @app.put("/profile")
 async def save_profile(profile: ProfileUpdate, uid: str = Depends(verify_token)):
-    """Save/update user profile + FCM token"""
+    """Save/update user profile with preferred structure"""
     if not db:
         return {"message": "DB not available - running in demo mode"}
     try:
-        db.collection("users").document(uid).set(profile.dict(), merge=True)
+        # Prepare profile data according to preferred structure
+        profile_data = profile.dict()
+        profile_data["userId"] = uid
+        profile_data["createdAt"] = datetime.utcnow().isoformat()
+        
+        # Remove fcm_token from the main profile data (we'll store it separately if needed)
+        fcm_token = profile_data.pop("fcm_token", None)
+        if fcm_token:
+            profile_data["fcm_token"] = fcm_token
+            
+        db.collection("users").document(uid).set(profile_data, merge=True)
         logger.info(f"✅ Profile updated for user: {uid}")
-        return {"message": "Profile updated", "profile": profile.dict()}
+        return {"message": "Profile updated", "profile": profile_data}
     except Exception as e:
         logger.error(f"Profile save failed: {e}")
         raise HTTPException(status_code=500, detail="Profile save failed")
@@ -566,17 +581,26 @@ async def get_profile(uid: str = Depends(verify_token)):
         return {"profile": {}, "demo_mode": True}
     try:
         doc = db.collection("users").document(uid).get()
-        return {"profile": doc.to_dict() if doc.exists else {}}
+        profile_data = doc.to_dict() if doc.exists else {}
+        
+        # Ensure the profile has the required fields
+        if profile_data and "createdAt" not in profile_data:
+            profile_data["createdAt"] = datetime.utcnow().isoformat()
+            db.collection("users").document(uid).set(profile_data, merge=True)
+            
+        return {"profile": profile_data}
     except Exception as e:
         logger.error(f"Profile fetch failed: {e}")
         raise HTTPException(status_code=500, detail="Profile fetch failed")
 
 @app.post("/contacts")
 async def add_contact(contact: Contact, uid: str = Depends(verify_token)):
+    """Add contact to user's contacts sub-collection"""
     if not db:
         return {"message": "DB not available - running in demo mode"}
     try:
-        db.collection("users").document(uid).collection("contacts").add(contact.dict())
+        contact_data = contact.dict()
+        db.collection("users").document(uid).collection("contacts").add(contact_data)
         logger.info(f"✅ Contact added for user: {uid}")
         return {"message": "Contact added"}
     except Exception as e:
@@ -585,11 +609,13 @@ async def add_contact(contact: Contact, uid: str = Depends(verify_token)):
 
 @app.get("/contacts")
 async def get_contacts(uid: str = Depends(verify_token)):
+    """Get contacts from user's contacts sub-collection"""
     if not db:
         return {"contacts": [], "demo_mode": True}
     try:
         docs = db.collection("users").document(uid).collection("contacts").stream()
-        return {"contacts": [doc.to_dict() for doc in docs]}
+        contacts = [doc.to_dict() for doc in docs]
+        return {"contacts": contacts, "count": len(contacts)}
     except Exception as e:
         logger.error(f"Get contacts failed: {e}")
         raise HTTPException(status_code=500, detail="Get contacts failed")
